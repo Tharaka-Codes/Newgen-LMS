@@ -16,13 +16,17 @@ import {
 } from "@/components/ui/dialog";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { toast } from "sonner";
-import { Building2, Plus, Edit2, Trash2, Globe, MapPin } from "lucide-react";
+import { Plus } from "lucide-react";
+import { AdminToolbar } from "@/components/admin/AdminUI";
 import {
-  AdminAssetTiles,
-  AdminStatusPill,
-  AdminSurface,
-  AdminToolbar,
-} from "@/components/admin/AdminUI";
+  TeacherHeading,
+  teacherAction,
+  teacherActionDelete,
+  teacherActionNeutral,
+  teacherCard,
+  teacherCardFooter,
+  teacherSuccess,
+} from "@/components/teacher/TeacherUI";
 
 interface CenterData {
   _id: string;
@@ -35,7 +39,7 @@ interface CenterData {
 
 export default function CentersPage() {
   const queryClient = useQueryClient();
-  const { user, hasPermission, refetchUser } = useAuth();
+  const { user, hasPermission, refetchUser, switchCenter, isSwitchingCenter } = useAuth();
 
   const canCreate = user?.role === "super_admin" || user?.role === "admin" || hasPermission("centers.create");
   const canUpdate = user?.role === "super_admin" || user?.role === "admin" || hasPermission("centers.update");
@@ -159,106 +163,80 @@ export default function CentersPage() {
   }
 
   return (
-    <div className="space-y-6 animate-in fade-in duration-200">
-      <AdminAssetTiles
-        columns={3}
-        items={[
-          { label: "Total Centers", value: centers.length, icon: Building2, badge: "Active branches", tone: 1 },
-          { label: "Active Center", value: user?.centerName || centers[0]?.name || "Main", icon: MapPin, badge: "Selected", tone: 2 },
-          { label: "Timezone", value: centers[0]?.timezone || "Asia/Colombo", icon: Globe, badge: "Standard", tone: 3 },
-        ]}
+    <div className="space-y-5">
+      <TeacherHeading
+        title="Centers"
+        action={
+          canCreate && (
+            <button
+              type="button"
+              onClick={() => {
+                resetForm();
+                setCreateOpen(true);
+              }}
+              className={teacherSuccess}
+            >
+              <Plus aria-hidden="true" className="size-4" />
+              <span>Add center</span>
+            </button>
+          )
+        }
       />
 
       <AdminToolbar
         searchValue={search}
         onSearchChange={setSearch}
-        searchPlaceholder="Search centers..."
-        actions={
-          canCreate && (
-            <Button
-              onClick={() => {
-                resetForm();
-                setCreateOpen(true);
-              }}
-              className="rounded-full h-10 px-5 text-xs font-bold gap-1.5"
-            >
-              <Plus className="size-4" />
-              <span>Add Center</span>
-            </Button>
-          )
-        }
+        searchPlaceholder="Find a center"
       />
 
-      <AdminSurface className="overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse">
-            <thead>
-              <tr className="border-b border-[var(--admin-border)] text-[11px] font-semibold text-[var(--muted-foreground)]">
-                <th className="py-3.5 px-5">Center</th>
-                <th className="py-3.5 px-4">Address</th>
-                <th className="py-3.5 px-4">Phone</th>
-                <th className="py-3.5 px-4">Timezone</th>
-                {(canUpdate || canDelete) && <th className="py-3.5 px-5 text-right">Actions</th>}
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[var(--admin-border)]/60 text-xs">
-              {filteredCenters.length === 0 ? (
-                <tr>
-                  <td colSpan={5} className="py-12 text-center text-[var(--muted-foreground)]">
-                    No centers found.
-                  </td>
-                </tr>
-              ) : (
-                filteredCenters.map((c) => (
-                  <tr key={c._id} className="hover:bg-[var(--admin-surface)]/70 transition-colors">
-                    <td className="py-3.5 px-5">
-                      <div className="flex items-center gap-3">
-                        <div className="size-9 rounded-xl bg-[var(--secondary)] text-[var(--primary)] flex items-center justify-center shrink-0">
-                          <Building2 className="size-4" />
-                        </div>
-                        <span className="font-bold text-[var(--foreground)]">{c.name}</span>
-                      </div>
-                    </td>
-                    <td className="py-3.5 px-4 text-[var(--muted-foreground)]">{c.address || "—"}</td>
-                    <td className="py-3.5 px-4 text-[var(--muted-foreground)] tabular-nums">{c.phone || "—"}</td>
-                    <td className="py-3.5 px-4">
-                      <AdminStatusPill label={c.timezone} tone="neutral" />
-                    </td>
-                    {(canUpdate || canDelete) && (
-                      <td className="py-3.5 px-5 text-right">
-                        <div className="inline-flex items-center gap-1.5">
-                          {canUpdate && (
-                            <Button variant="outline" size="icon-sm" onClick={() => openEdit(c)} aria-label="Edit">
-                              <Edit2 className="size-3.5" />
-                            </Button>
-                          )}
-                          {canDelete && (
-                            <Button
-                              variant="outline"
-                              size="icon-sm"
-                              onClick={() => setDeleteId(c._id)}
-                              className="text-rose-600 hover:bg-rose-50"
-                              aria-label="Delete"
-                            >
-                              <Trash2 className="size-3.5" />
-                            </Button>
-                          )}
-                        </div>
-                      </td>
-                    )}
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
-      </AdminSurface>
+      {filteredCenters.length ? (
+        <ul className="grid gap-4 lg:grid-cols-2">
+          {filteredCenters.map((center) => {
+            const isCurrent = center._id === user?.centerId;
+            return (
+              <li key={center._id} className={teacherCard}>
+                <div>
+                  <h2 className="text-base font-bold break-words">{center.name}</h2>
+                  {isCurrent && <p className="mt-1 text-xs font-semibold text-primary">Current center</p>}
+                  <p className="mt-1 text-sm break-words text-muted-foreground">
+                    {[center.address, center.phone, center.timezone].filter(Boolean).join(" · ")}
+                  </p>
+                </div>
+                <div className={teacherCardFooter}>
+                  {!isCurrent && (
+                    <button
+                      type="button"
+                      disabled={isSwitchingCenter}
+                      onClick={() => void switchCenter(center._id, center.name)}
+                      className={teacherActionNeutral}
+                    >
+                      Switch to center
+                    </button>
+                  )}
+                  {canUpdate && (
+                    <button type="button" onClick={() => openEdit(center)} className={teacherAction}>
+                      Edit
+                    </button>
+                  )}
+                  {canDelete && (
+                    <button type="button" onClick={() => setDeleteId(center._id)} className={teacherActionDelete}>
+                      Delete
+                    </button>
+                  )}
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      ) : (
+        <p className="rounded-2xl border bg-card p-5 text-sm text-muted-foreground">No centers found.</p>
+      )}
 
-      {/* Add Center Dialog */}
+      {/* Add center Dialog */}
       <Dialog open={createOpen} onOpenChange={setCreateOpen}>
         <DialogContent className="max-w-md rounded-3xl p-6">
           <DialogHeader>
-            <DialogTitle className="text-lg font-bold">Add Center</DialogTitle>
+            <DialogTitle className="text-lg font-bold">Add center</DialogTitle>
           </DialogHeader>
           <form
             onSubmit={(e) => {
@@ -292,8 +270,8 @@ export default function CentersPage() {
             </div>
             <DialogFooter className="pt-3">
               <Button type="button" variant="outline" onClick={() => setCreateOpen(false)} className="rounded-full h-10 text-xs">Cancel</Button>
-              <Button type="submit" disabled={!name.trim() || createMutation.isPending} className="rounded-full h-10 px-5 text-xs">
-                {createMutation.isPending ? "Adding..." : "Add Center"}
+              <Button type="submit" variant="success" disabled={!name.trim() || createMutation.isPending} className="rounded-full h-10 px-5 text-xs">
+                {createMutation.isPending ? "Adding…" : "Add center"}
               </Button>
             </DialogFooter>
           </form>

@@ -22,14 +22,15 @@ export class AnnouncementService {
       }).select("classId");
       const classIds = enrollments.map((e) => e.classId);
 
+      query.publishAt = { $lte: new Date() };
       query.$or = [{ audience: "center" }, { classIds: { $in: classIds } }];
     }
 
     if (params.search) {
-      query.$or = [
+      query.$and = [{ $or: [
         { title: { $regex: params.search, $options: "i" } },
         { body: { $regex: params.search, $options: "i" } },
-      ];
+      ] }];
     }
 
     const announcements = await Announcement.find(query)

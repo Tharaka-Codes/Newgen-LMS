@@ -76,7 +76,7 @@ export function SmartBackButton(props: SmartBackButtonProps) {
   return (
     <React.Suspense
       fallback={
-        <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#627D98]">
+        <span className="inline-flex items-center gap-1.5 text-xs font-bold text-muted-foreground">
           <ArrowLeft className="size-3.5" />
           <span>{props.fallbackLabel}</span>
         </span>
@@ -167,7 +167,7 @@ function SmartBackButtonInner({
         type="button"
         onClick={handleBack}
         className={cn(
-          "inline-flex items-center justify-center bg-white text-primary hover:bg-white/95 font-bold text-xs sm:text-sm rounded-full shadow-md gap-2 h-11 px-6 transition-all hover:scale-[1.02] active:scale-95 cursor-pointer",
+          "inline-flex items-center justify-center bg-background text-primary hover:bg-secondary font-bold text-xs sm:text-sm rounded-full shadow-md gap-2 h-11 px-6 transition-all hover:scale-[1.02] active:scale-95 cursor-pointer",
           className
         )}
       >
@@ -182,7 +182,7 @@ function SmartBackButtonInner({
       type="button"
       onClick={handleBack}
       className={cn(
-        "inline-flex items-center gap-1.5 text-xs font-bold text-[#627D98] hover:text-[#184880] transition-colors group cursor-pointer",
+        "inline-flex items-center gap-1.5 text-xs font-bold text-muted-foreground hover:text-primary transition-colors group cursor-pointer",
         className
       )}
     >

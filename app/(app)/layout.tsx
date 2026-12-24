@@ -14,7 +14,7 @@ import { StaffShell } from "@/components/staff/StaffShell";
 import { AdminShell } from "@/components/admin/AdminShell";
 
 function AppContent({ children }: { children: React.ReactNode }) {
-  const { user } = useAuth();
+  const { user, loading } = useAuth();
   const [openMobile, setOpenMobile] = React.useState(false);
   const [openDesktop, setOpenDesktop] = React.useState(true);
   const [isMobile, setIsMobile] = React.useState(false);
@@ -34,6 +34,10 @@ function AppContent({ children }: { children: React.ReactNode }) {
     }
   };
 
+  if (loading) {
+    return <main className="p-6">{children}</main>;
+  }
+
   // If role is student, use StudentShell
   if (user?.role === "student") {
     return <StudentShell>{children}</StudentShell>;
@@ -41,7 +45,7 @@ function AppContent({ children }: { children: React.ReactNode }) {
 
   // If role is teacher, use dedicated TeacherShell
   if (user?.role === "teacher") {
-    return <TeacherShell>{children}</TeacherShell>;
+    return <TeacherShell key={user.centerId}>{children}</TeacherShell>;
   }
 
   // If role is staff, use dedicated StaffShell (matching 100% reference design)
@@ -51,7 +55,7 @@ function AppContent({ children }: { children: React.ReactNode }) {
 
   // If role is admin or super_admin, use dedicated AdminShell
   if (user?.role === "admin" || user?.role === "super_admin") {
-    return <AdminShell>{children}</AdminShell>;
+    return <AdminShell key={user.centerId}>{children}</AdminShell>;
   }
 
   // Admin, Super Admin Shell

@@ -3,6 +3,7 @@ import { Poppins } from "next/font/google";
 import "./globals.css";
 import { cn } from "@/lib/utils";
 import { Providers } from "@/components/layout/Providers";
+import { ChristmasAnimation } from "@/components/shared/christmas-animation";
 
 const poppins = Poppins({
   subsets: ["latin"],
@@ -12,7 +13,7 @@ const poppins = Poppins({
 });
 
 export const metadata: Metadata = {
-  title: "Newgen Education - Student Management & Analysis System",
+  title: "Danuma LMS - Student Management & Analysis System",
   description: "Modern, high-clarity Student Management & Performance Analysis System",
 };
 
@@ -24,7 +25,10 @@ export default function RootLayout({
   return (
     <html lang="en" suppressHydrationWarning className={cn(poppins.variable, poppins.className)}>
       <body className="min-h-screen bg-background text-foreground font-sans tabular-nums antialiased selection:bg-primary selection:text-primary-foreground">
-        <Providers>{children}</Providers>
+        <Providers>
+          {children}
+          <ChristmasAnimation />
+        </Providers>
       </body>
     </html>
   );

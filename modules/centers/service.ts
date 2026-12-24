@@ -8,9 +8,9 @@ export class CentersService {
     const centers = await Center.find().sort({ createdAt: 1 }).lean();
     if (centers.length === 0) {
       const defaultCenter = await Center.create({
-        name: "Newgen Education Center",
-        address: "123 Galle Road, Colombo 03, Sri Lanka",
-        phone: "+94 11 234 5678",
+        name: "Danuma Education Center",
+        address: "Ankumbura, Matale, Sri Lanka",
+        phone: "",
         timezone: "Asia/Colombo",
       });
       return [defaultCenter.toObject() as unknown as ICenter];

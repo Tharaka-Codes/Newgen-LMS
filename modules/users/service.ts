@@ -827,7 +827,7 @@ export class UserService {
     const assignedAssessments = await Assessment.find({
       evaluatorIds: staffId,
       deletedAt: null,
-    }).select("title slug type status scheduledAt totalMarks").lean();
+    }).select("title slug type status sessions.date createdAt totalMarks").lean();
 
     const userPerm = await UserPermissionModel.findOne({ userId: staffId }).lean();
 
@@ -846,6 +846,7 @@ export class UserService {
         id: c._id.toString(),
         name: c.name,
         slug: c.slug,
+        grade: c.grade,
         type: c.schedule?.type || "regular",
         status: c.status,
         schedule: c.schedule,
@@ -856,7 +857,7 @@ export class UserService {
         slug: a.slug,
         type: a.type,
         status: a.status,
-        scheduledAt: a.sessions?.[0]?.date || a.createdAt.toISOString(),
+        scheduledAt: a.sessions?.[0]?.date || a.createdAt?.toISOString() || "",
         totalMarks: a.totalMarks,
       })),
     };

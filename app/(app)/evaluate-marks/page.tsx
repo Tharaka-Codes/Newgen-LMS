@@ -1,22 +1,19 @@
 "use client";
 
 import * as React from "react";
-import Image from "next/image";
+import { TeacherHeading, TeacherLink, teacherField } from "@/components/teacher/TeacherUI";
 import { useSearchParams } from "next/navigation";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Select } from "@/components/ui/select";
 import { calculateGrade } from "@/modules/marks/schema";
 import { toast } from "sonner";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { Save, Send, Award, CheckCircle2, Clock, Users } from "lucide-react";
-import { SmartBackButton } from "@/components/shared/BackNavigation";
+import { Save, Send, CheckCircle2 } from "lucide-react";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { cn } from "@/lib/utils";
 import { DataLoader } from "@/components/ui/data-loader";
 import { useAuth } from "@/hooks/useAuth";
-import { AdminAssetTiles, AdminSurface } from "@/components/admin/AdminUI";
 import { StaffEvaluateMarksView } from "@/components/staff/StaffEvaluateMarksView";
 
 interface GridEntry {
@@ -45,10 +42,12 @@ function EvaluationGridEditor({
   assessment,
   initialEntries,
   onSaved,
+  mobileCards = false,
 }: {
   assessment: AssessmentSummary;
   initialEntries: GridEntry[];
   onSaved: () => void;
+  mobileCards?: boolean;
 }) {
   const [entries, setEntries] = React.useState<GridEntry[]>(initialEntries);
   const [confirmSubmitOpen, setConfirmSubmitOpen] = React.useState(false);
@@ -172,14 +171,14 @@ function EvaluationGridEditor({
   };
 
   return (
-    <Card className="rounded-3xl border-border bg-card p-6 md:p-8">
+    <Card className={cn("rounded-3xl border-border bg-card p-6 md:p-8", mobileCards && "bg-background p-4 md:p-5")}>
       {isAlreadyEvaluated && (
-        <div className="mb-6 p-4 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-amber-900 dark:text-amber-200 flex items-center gap-3">
-          <CheckCircle2 className="size-5 shrink-0 text-amber-600" />
+        <div className="mb-6 p-4 rounded-2xl bg-warm-surface border border-warm/30 text-warm dark:text-warm flex items-center gap-3">
+          <CheckCircle2 className="size-5 shrink-0 text-warm" />
           <div>
-            <p className="font-extrabold text-sm">Assessment Already Evaluated</p>
+            <p className="font-extrabold text-sm">Marks submitted</p>
             <p className="text-xs opacity-90 mt-0.5">
-              Marks have already been submitted and finalized for this assessment. Submitting new marks is disabled to protect student scorecards.
+              Marks for this test are already submitted.
             </p>
           </div>
         </div>
@@ -192,7 +191,7 @@ function EvaluationGridEditor({
             Total Marks: {assessment.totalMarks} • Pass Mark: {assessment.passMark} • {entries.length} Students
           </p>
         </div>
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
           <Button
             variant="outline"
             className="rounded-full h-12"
@@ -209,18 +208,18 @@ function EvaluationGridEditor({
             title={isAlreadyEvaluated ? "Assessment is already evaluated" : "Submit final marks"}
           >
             <Send className="size-4 mr-2" />
-            {isAlreadyEvaluated ? "Already Evaluated" : "Submit Marks"}
+            {isAlreadyEvaluated ? "Submitted" : "Submit Marks"}
           </Button>
         </div>
       </div>
 
-      <div className="mb-4 text-sm text-muted-foreground bg-muted/40 px-4 py-2 rounded-full border border-border inline-block">
+      <div className={cn("mb-4 text-sm text-muted-foreground bg-muted/40 px-4 py-2 rounded-full border border-border inline-block", mobileCards && "hidden md:inline-block")}>
         💡 Tip: Press <kbd className="font-semibold text-foreground">Enter</kbd> or <kbd className="font-semibold text-foreground">↓</kbd> to jump to the next student.
       </div>
 
       <div className="overflow-x-auto">
-        <table className="w-full text-base">
-          <thead>
+        <table className={cn("w-full text-base", mobileCards && "max-md:block")}>
+          <thead className={mobileCards ? "max-md:sr-only" : undefined}>
             <tr className="border-b border-border text-muted-foreground text-left">
               <th className="pb-4 font-semibold pl-2">#</th>
               <th className="pb-4 font-semibold">Student Name</th>
@@ -231,26 +230,27 @@ function EvaluationGridEditor({
               <th className="pb-4 font-semibold">Remarks</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-border">
+          <tbody className={cn("divide-y divide-border", mobileCards && "max-md:block")}>
             {entries.map((entry, idx) => {
               const isAbsent = entry.attendanceStatus === "absent";
               const isInvalid = !isAbsent && (entry.score < 0 || entry.score > entry.totalMarks);
               return (
-                <tr key={entry.studentId} className="hover:bg-muted/30 transition-colors">
-                  <td className="py-4 pl-2 text-muted-foreground">{idx + 1}</td>
-                  <td className="py-4">
-                    <span className="font-semibold text-foreground block">{entry.studentName}</span>
+                <tr key={entry.studentId} className={cn("transition-colors hover:bg-muted/30", mobileCards && "max-md:grid max-md:grid-cols-2 max-md:gap-2 max-md:py-4 max-md:[&>td]:p-0")}>
+                  <td className={cn("py-4 pl-2 text-muted-foreground", mobileCards && "max-md:hidden")}>{idx + 1}</td>
+                  <td className={cn("py-4", mobileCards && "max-md:col-span-2")}>
+                    <span className="block font-semibold break-words text-foreground">{entry.studentName}</span>
                     <span className="text-xs text-muted-foreground">{entry.username}</span>
                   </td>
                   <td className="py-4 text-center">
                     <button
                       type="button"
                       onClick={() => toggleAbsent(idx)}
+                      aria-label={`${entry.studentName}: ${isAbsent ? "Absent" : "Present"}`}
                       disabled={isAlreadyEvaluated}
                       className={`px-3 py-1 rounded-full text-xs font-semibold cursor-pointer transition-all ${
                         isAbsent
-                          ? "bg-rose-100 text-rose-700 border border-rose-200"
-                          : "bg-emerald-100 text-emerald-700 border border-emerald-200"
+                          ? "bg-destructive/10 text-destructive border border-destructive/30"
+                          : "bg-success-surface text-success border border-success/30"
                       } ${isAlreadyEvaluated ? "opacity-70 cursor-not-allowed" : ""}`}
                     >
                       {isAbsent ? "Absent" : "Present"}
@@ -263,6 +263,7 @@ function EvaluationGridEditor({
                         else inputRefs.current.delete(idx);
                       }}
                       type="number"
+                      aria-label={`Marks for ${entry.studentName}`}
                       min={0}
                       max={entry.totalMarks}
                       disabled={isAbsent || isAlreadyEvaluated}
@@ -271,21 +272,22 @@ function EvaluationGridEditor({
                       onKeyDown={(e) => handleKeyDown(e, idx)}
                       className={cn(
                         "w-28 text-center rounded-full h-10 tabular-nums font-semibold",
-                        isInvalid && "border-rose-500 bg-rose-50/20 text-rose-600 focus:ring-rose-500"
+                        isInvalid && "border-destructive/30 bg-destructive/10 text-destructive focus:ring-destructive/30"
                       )}
                     />
                   </td>
-                  <td className="py-4 text-center tabular-nums font-semibold">
+                  <td className={cn("py-4 text-center tabular-nums font-semibold", mobileCards && "max-md:hidden")}>
                     {entry.percentage}%
                   </td>
-                  <td className="py-4 text-center font-bold">
+                  <td className={cn("py-4 text-center font-bold", mobileCards && "max-md:hidden")}>
                     <span className="inline-block size-8 rounded-full bg-secondary text-primary font-bold leading-8 text-center">
                       {entry.grade}
                     </span>
                   </td>
-                  <td className="py-4 pr-2">
+                  <td className={cn("py-4 pr-2", mobileCards && "max-md:col-span-2")}>
                     <Input
-                      placeholder="Optional comment"
+                      aria-label={`Note for ${entry.studentName}`}
+                      placeholder="Add a note"
                       disabled={isAlreadyEvaluated}
                       value={entry.remarks || ""}
                       onChange={(e) => {
@@ -310,9 +312,9 @@ function EvaluationGridEditor({
       <ConfirmDialog
         open={confirmSubmitOpen}
         onOpenChange={setConfirmSubmitOpen}
-        title="Confirm Final Marks Submission"
-        description="Are you sure you want to finalize and submit marks for this assessment? This action cannot be undone. Student report cards and performance analytics will be updated permanently."
-        confirmLabel="Confirm & Submit Marks"
+        title="Submit marks?"
+        description="Once submitted, these marks are final."
+        confirmLabel="Submit marks"
         isDestructive={false}
         onConfirm={() => saveMutation.mutate("submitted")}
       />
@@ -322,6 +324,7 @@ function EvaluationGridEditor({
 
 export default function EvaluateMarksPage() {
   const { user } = useAuth();
+  if (!user) return <p role="status" className="text-sm text-muted-foreground">Loading…</p>;
   if (user?.role === "staff") {
     return <StaffEvaluateMarksView />;
   }
@@ -329,7 +332,6 @@ export default function EvaluateMarksPage() {
 }
 
 function TeacherAdminEvaluateMarksPage() {
-  const { user } = useAuth();
   const searchParams = useSearchParams();
   const queryAssessmentId = searchParams?.get("assessmentId") || "";
   const queryClient = useQueryClient();
@@ -376,164 +378,22 @@ function TeacherAdminEvaluateMarksPage() {
     enabled: !!selectedAssessmentId,
   });
 
-  const currentAssessment = assessments.find((a) => a.id === selectedAssessmentId);
-  const totalEntries = gridData?.data?.entries?.length || 0;
-  const isAdmin = user?.role === "admin" || user?.role === "super_admin";
-
   return (
-    <div className="space-y-6 sm:space-y-8 animate-in fade-in duration-300">
-      {isAdmin ? (
-        <div className="space-y-5">
-          <AdminAssetTiles
-            columns={4}
-            items={[
-              { label: "Students", value: totalEntries, icon: Users, badge: "In grid", tone: 1 },
-              { label: "Total Marks", value: currentAssessment?.totalMarks ?? "—", icon: Award, badge: "Max", tone: 2 },
-              { label: "Pass Mark", value: currentAssessment?.passMark ?? "—", icon: CheckCircle2, badge: "Required", tone: 3 },
-              {
-                label: "Status",
-                value: currentAssessment?.status ? currentAssessment.status.replace(/_/g, " ") : "Pending",
-                icon: Clock,
-                badge: "Assessment",
-                tone: 1,
-              },
-            ]}
-          />
-          <AdminSurface className="p-4 flex flex-wrap items-center justify-between gap-3">
-            <div className="flex-1 max-w-md">
-              <Select
-                value={selectedAssessmentId}
-                onChange={(e) => setSelectedAssessmentId(e.target.value)}
-                className="w-full h-10 rounded-full bg-[var(--admin-surface)] border border-[var(--admin-border)] text-xs"
-              >
-                <option value="">Select assessment...</option>
-                {assessments.map((a: { id: string; title: string; type: string; subject: string; status: string }) => (
-                  <option key={a.id} value={a.id}>
-                    {a.title} ({a.type.toUpperCase()})
-                  </option>
-                ))}
-              </Select>
-            </div>
-            <SmartBackButton
-              fallbackHref="/exams"
-              fallbackLabel="Assessments"
-              variant="button"
-              className="h-10 text-xs font-bold border-[var(--admin-border)] hover:bg-[var(--admin-surface)]"
-            />
-          </AdminSurface>
-        </div>
-      ) : (
-        /* 1. TOP HEADER: Solid Blue Banner (2/3) + 2x2 Stats Cards (1/3) */
-        <section className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
-          <div className="lg:col-span-8 rounded-3xl p-6 sm:p-8 md:p-9 bg-[#184880] text-white relative overflow-hidden shadow-[0_4px_20px_-4px_rgba(24,72,128,0.12)] min-h-[220px] flex flex-col justify-between">
-            <div className="relative z-10 max-w-sm sm:max-w-md space-y-3">
-              <h2 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-white leading-tight">
-                Evaluate Marks
-              </h2>
-              <p className="text-xs sm:text-sm text-white/80 font-medium leading-relaxed">
-                Enter student scores and submit evaluations. Use Enter or arrow keys to navigate.
-              </p>
-              <div className="pt-2">
-                <SmartBackButton
-                  fallbackHref={user?.role === "staff" ? "/dashboard" : "/exams"}
-                  fallbackLabel={user?.role === "staff" ? "Staff Overview" : "Assessments"}
-                  variant="hero"
-                />
-              </div>
-            </div>
-
-            <div className="pointer-events-none absolute bottom-0 right-0 w-48 sm:w-64 md:w-72 lg:w-80 h-full max-h-[220px] z-10">
-              <Image
-                src="/images/achivements.webp"
-                alt="Evaluate Marks"
-                fill
-                priority
-                className="object-contain object-bottom-right drop-shadow-md"
-              />
-            </div>
-          </div>
-
-          <div className="lg:col-span-4 flex flex-col justify-between gap-2.5">
-            <div className="grid grid-cols-2 gap-2.5">
-              <div className="bg-card border border-border rounded-2xl p-3 sm:p-3.5 shadow-[0_4px_20px_-4px_rgba(24,72,128,0.06)] flex items-center gap-2.5">
-                <div className="size-9 sm:size-10 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0">
-                  <Users className="size-4 sm:size-5" />
-                </div>
-                <div className="min-w-0">
-                  <p className="text-lg sm:text-xl font-black text-foreground tabular-nums leading-tight">
-                    {totalEntries}
-                  </p>
-                  <p className="text-[10px] sm:text-[11px] font-semibold text-muted-foreground truncate">
-                    Students In Grid
-                  </p>
-                </div>
-              </div>
-
-              <div className="bg-card border border-border rounded-2xl p-3 sm:p-3.5 shadow-[0_4px_20px_-4px_rgba(24,72,128,0.06)] flex items-center gap-2.5">
-                <div className="size-9 sm:size-10 rounded-xl bg-emerald-500/10 text-emerald-600 flex items-center justify-center shrink-0">
-                  <Award className="size-4 sm:size-5" />
-                </div>
-                <div className="min-w-0">
-                  <p className="text-lg sm:text-xl font-black text-foreground tabular-nums leading-tight">
-                    {currentAssessment?.totalMarks ?? "—"}
-                  </p>
-                  <p className="text-[10px] sm:text-[11px] font-semibold text-muted-foreground truncate">
-                    Total Marks
-                  </p>
-                </div>
-              </div>
-
-              <div className="bg-card border border-border rounded-2xl p-3 sm:p-3.5 shadow-[0_4px_20px_-4px_rgba(24,72,128,0.06)] flex items-center gap-2.5">
-                <div className="size-9 sm:size-10 rounded-xl bg-amber-500/10 text-amber-600 flex items-center justify-center shrink-0">
-                  <CheckCircle2 className="size-4 sm:size-5" />
-                </div>
-                <div className="min-w-0">
-                  <p className="text-lg sm:text-xl font-black text-foreground tabular-nums leading-tight">
-                    {currentAssessment?.passMark ?? "—"}
-                  </p>
-                  <p className="text-[10px] sm:text-[11px] font-semibold text-muted-foreground truncate">
-                    Pass Mark
-                  </p>
-                </div>
-              </div>
-
-              <div className="bg-card border border-border rounded-2xl p-3 sm:p-3.5 shadow-[0_4px_20px_-4px_rgba(24,72,128,0.06)] flex items-center gap-2.5">
-                <div className="size-9 sm:size-10 rounded-xl bg-rose-500/10 text-rose-600 flex items-center justify-center shrink-0">
-                  <Clock className="size-4 sm:size-5" />
-                </div>
-                <div className="min-w-0">
-                  <p className="text-sm font-black text-foreground truncate leading-tight capitalize">
-                    {currentAssessment?.status ? currentAssessment.status.replace(/_/g, " ") : "Pending"}
-                  </p>
-                  <p className="text-[10px] sm:text-[11px] font-semibold text-muted-foreground truncate">
-                    Assessment State
-                  </p>
-                </div>
-              </div>
-            </div>
-
-            <div className="relative w-full">
-              <Select
-                value={selectedAssessmentId}
-                onChange={(e) => setSelectedAssessmentId(e.target.value)}
-                className="w-full h-10 rounded-full bg-card border border-border text-xs sm:text-sm shadow-xs"
-              >
-                <option value="">Select assessment to evaluate...</option>
-                {assessments.map((a: { id: string; title: string; type: string; subject: string; status: string }) => (
-                  <option key={a.id} value={a.id}>
-                    {a.title} ({a.type.toUpperCase()}) — [{a.status.replace(/_/g, " ")}]
-                  </option>
-                ))}
-              </Select>
-            </div>
-          </div>
-        </section>
-      )}
+    <div className="space-y-5">
+      <section className="space-y-4">
+        <TeacherHeading title="Enter marks" action={<TeacherLink href="/exams">All tests</TeacherLink>} />
+        <label className="grid max-w-lg gap-1 text-sm font-medium">Test
+          <select value={selectedAssessmentId} onChange={(event) => setSelectedAssessmentId(event.target.value)} className={teacherField}>
+            <option value="">Choose a test</option>
+            {assessments.map((item: { id: string; title: string }) => <option key={item.id} value={item.id}>{item.title}</option>)}
+          </select>
+        </label>
+      </section>
 
       {/* Grid Content */}
       {selectedAssessmentId ? (
         gridLoading ? (
-          <DataLoader text="Loading student evaluation marks grid..." minHeight="min-h-[260px]" />
+          <DataLoader text="Loading marks…" minHeight="min-h-[260px]" />
         ) : !gridData?.data?.entries?.length ? (
           <div className="text-center py-12 text-muted-foreground bg-card border border-border rounded-3xl p-8">
             No students enrolled in this assessment&apos;s classes.
@@ -541,6 +401,7 @@ function TeacherAdminEvaluateMarksPage() {
         ) : (
           <EvaluationGridEditor
             key={selectedAssessmentId}
+            mobileCards
             assessment={gridData.data.assessment}
             initialEntries={gridData.data.entries}
             onSaved={() => {
@@ -551,7 +412,7 @@ function TeacherAdminEvaluateMarksPage() {
         )
       ) : (
         <div className="text-center py-12 text-muted-foreground bg-card border border-border rounded-3xl p-8">
-          Please select an assessment above to open the evaluation marks grid.
+          Choose a test to enter marks.
         </div>
       )}
     </div>

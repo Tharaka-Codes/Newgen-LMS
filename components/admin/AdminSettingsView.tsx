@@ -5,9 +5,10 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { useAuth, SessionUser } from "@/hooks/useAuth";
 import { toast } from "sonner";
-import { Smartphone, Laptop, LogOut } from "lucide-react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { AdminSectionHeader, AdminStatusPill, AdminSurface } from "./AdminUI";
+import { TeacherHeading } from "@/components/teacher/TeacherUI";
+import { CHRISTMAS_FEATURE_ACTIVE, useChristmasSnow } from "@/components/shared/christmas-animation";
 
 interface ActiveSession {
   id: string;
@@ -47,7 +48,7 @@ function AdminProfileForm({
 
   return (
     <AdminSurface className="p-6 space-y-4">
-      <AdminSectionHeader title="Account Profile" />
+      <AdminSectionHeader title="Profile details" />
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
         <div>
           <label className="font-semibold block mb-1">Full Name</label>
@@ -68,6 +69,7 @@ function AdminProfileForm({
 }
 
 export function AdminSettingsView() {
+  const snow = useChristmasSnow(false);
   const queryClient = useQueryClient();
   const { user, refetchUser } = useAuth();
 
@@ -123,23 +125,24 @@ export function AdminSettingsView() {
   });
 
   return (
-    <div className="space-y-6 max-w-4xl animate-in fade-in duration-200">
+    <div className="space-y-6 max-w-4xl">
+      <TeacherHeading title="My profile" />
       <AdminProfileForm key={user?.id || "unloaded"} user={user} onUpdated={refetchUser} />
 
       <AdminSurface className="p-6 space-y-4">
-        <AdminSectionHeader title="Change Password" />
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+        <AdminSectionHeader title="Change password" />
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-sm">
           <div>
             <label className="font-semibold block mb-1">Current</label>
-            <Input type="password" placeholder="••••••••" value={currentPassword} onChange={(e) => setCurrentPassword(e.target.value)} className="h-10 rounded-xl" />
+            <Input type="password" aria-label="Current password" autoComplete="current-password" value={currentPassword} onChange={(e) => setCurrentPassword(e.target.value)} className="h-10 rounded-xl" />
           </div>
           <div>
             <label className="font-semibold block mb-1">New (10+ chars)</label>
-            <Input type="password" placeholder="••••••••" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} className="h-10 rounded-xl" />
+            <Input type="password" aria-label="New password" autoComplete="new-password" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} className="h-10 rounded-xl" />
           </div>
           <div>
             <label className="font-semibold block mb-1">Confirm</label>
-            <Input type="password" placeholder="••••••••" value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} className="h-10 rounded-xl" />
+            <Input type="password" aria-label="Repeat new password" autoComplete="new-password" value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} className="h-10 rounded-xl" />
           </div>
         </div>
         <div className="flex justify-end">
@@ -148,49 +151,44 @@ export function AdminSettingsView() {
             disabled={changePasswordMutation.isPending || !currentPassword || !newPassword || !confirmPassword}
             className="rounded-full h-10 px-5 text-xs font-bold"
           >
-            {changePasswordMutation.isPending ? "Updating..." : "Update Password"}
+            {changePasswordMutation.isPending ? "Updating..." : "Save password"}
           </Button>
         </div>
       </AdminSurface>
 
       <AdminSurface className="p-6 space-y-4">
         <AdminSectionHeader
-          title="Active Sessions"
+          title="Signed-in devices"
           action={
             <Button
-              variant="outline"
+              variant="destructive"
               size="sm"
-              className="rounded-full h-9 text-xs gap-1.5"
+              className="rounded-full h-9 text-xs"
               onClick={() => revokeOthersMutation.mutate()}
               disabled={revokeOthersMutation.isPending || activeSessions.length <= 1}
             >
-              <LogOut className="size-3.5" />
-              <span>Sign Out Others</span>
+              Sign out other devices
             </Button>
           }
         />
         <div className="space-y-2.5 text-xs">
           {sessionsLoading ? (
-            <p className="text-muted-foreground">Loading sessions...</p>
+            <p className="text-muted-foreground">Loading sessions…</p>
           ) : activeSessions.length === 0 ? (
             <p className="text-muted-foreground">No active sessions.</p>
           ) : (
             activeSessions.map((s) => {
               const isMobile = s.userAgent.toLowerCase().includes("mobile");
-              const Icon = isMobile ? Smartphone : Laptop;
               return (
-                <div key={s.id} className="flex items-center justify-between px-4 py-3 rounded-2xl bg-[var(--admin-surface)] border border-[var(--admin-border)]">
-                  <div className="flex items-center gap-3">
-                    <Icon className="size-5 text-[var(--primary)]" />
-                    <div>
-                      <div className="font-bold flex items-center gap-2">
-                        <span>{isMobile ? "Mobile" : "Desktop"}</span>
-                        {s.isCurrent && <AdminStatusPill label="Current" />}
-                      </div>
-                      <span className="text-[11px] text-muted-foreground font-mono">
-                        {s.ip} • {new Date(s.lastActiveAt).toLocaleString()}
-                      </span>
+                <div key={s.id} className="flex items-center justify-between px-4 py-3 rounded-2xl bg-card border border-border">
+                  <div>
+                    <div className="font-bold flex items-center gap-2">
+                      <span>{isMobile ? "Phone or tablet" : "Computer or browser"}</span>
+                      {s.isCurrent && <AdminStatusPill label="This device" />}
                     </div>
+                    <span className="text-[11px] text-muted-foreground font-mono">
+                      {s.ip} • {new Date(s.lastActiveAt).toLocaleString()}
+                    </span>
                   </div>
                 </div>
               );
@@ -198,6 +196,13 @@ export function AdminSettingsView() {
           )}
         </div>
       </AdminSurface>
+
+      {CHRISTMAS_FEATURE_ACTIVE && (
+        <label className="flex min-h-14 cursor-pointer items-center justify-between gap-3 rounded-xl border px-4 text-sm font-semibold">
+          Snow effect
+          <input type="checkbox" className="size-5 accent-primary" checked={snow.enabled} disabled={!snow.hydrated} onChange={(event) => snow.setEnabled(event.target.checked)} />
+        </label>
+      )}
     </div>
   );
 }

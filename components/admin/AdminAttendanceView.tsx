@@ -7,10 +7,6 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import {
-  CalendarCheck,
-  CheckCircle2,
-  XCircle,
-  Clock,
   Download,
   Check,
   Search,
@@ -20,6 +16,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/hooks/useAuth";
 import { cn } from "@/lib/utils";
 import { AdminAssetTiles, AdminStatusPill, AdminSurface } from "./AdminUI";
+import { TeacherHeading } from "@/components/teacher/TeacherUI";
 
 interface OverviewData {
   expectedToday: number;
@@ -124,7 +121,7 @@ function AdminSessionEditor({
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <Button variant="outline" size="sm" className="rounded-full h-9 text-xs" onClick={handleMarkAllPresent}>
-            All Present
+            Mark all present
           </Button>
           <Button
             variant="outline"
@@ -133,7 +130,7 @@ function AdminSessionEditor({
             onClick={() => saveSessionMutation.mutate(false)}
             disabled={saveSessionMutation.isPending}
           >
-            Save Draft
+            Save draft
           </Button>
           <Button
             size="sm"
@@ -141,60 +138,35 @@ function AdminSessionEditor({
             onClick={() => setFinishConfirmOpen(true)}
             disabled={saveSessionMutation.isPending}
           >
-            Finalize Session
+            Finish attendance
           </Button>
         </div>
       </div>
 
-      <div className="overflow-x-auto">
-        <table className="w-full text-left border-collapse">
-          <thead>
-            <tr className="border-b border-[var(--admin-border)] text-[11px] font-semibold text-[var(--muted-foreground)]">
-              <th className="py-3 pl-2">#</th>
-              <th className="py-3">Student</th>
-              <th className="py-3 text-right pr-2">Status</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-[var(--admin-border)]/60 text-xs">
-            {students.map((st, idx) => (
-              <tr key={st.studentId} className="hover:bg-[var(--admin-surface)]/70">
-                <td className="py-3 pl-2 text-muted-foreground tabular-nums">{idx + 1}</td>
-                <td className="py-3">
-                  <span className="font-bold text-foreground block">{st.name}</span>
-                  <span className="text-[11px] text-muted-foreground">@{st.username}</span>
-                </td>
-                <td className="py-3 text-right pr-2">
-                  <div className="inline-flex gap-1.5">
-                    {(["present", "late", "absent", "excused"] as const).map((stat) => (
-                      <button
-                        type="button"
-                        key={stat}
-                        onClick={() => handleStatusChange(idx, stat)}
-                        className={cn(
-                          "px-3 py-1 rounded-full text-[11px] font-bold capitalize cursor-pointer transition-all",
-                          st.status === stat
-                            ? stat === "absent"
-                              ? "bg-rose-600 text-white"
-                              : "bg-[var(--primary)] text-white"
-                            : "bg-[var(--admin-surface)] text-[var(--muted-foreground)] border border-[var(--admin-border)] hover:text-[var(--foreground)]"
-                        )}
-                      >
-                        {stat}
-                      </button>
-                    ))}
-                  </div>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      <ul className="divide-y">
+        {students.map((student, index) => (
+          <li key={student.studentId} className="flex flex-wrap items-center justify-between gap-2 py-3">
+            <div className="min-w-0">
+              <p className="text-sm font-semibold break-words">{student.name}</p>
+              <p className="text-xs text-muted-foreground">@{student.username}</p>
+            </div>
+            <div className="flex flex-wrap gap-1" aria-label={`Attendance for ${student.name}`}>
+              {(["present", "late", "absent", "excused"] as const).map((status) => (
+                <button key={status} type="button" aria-pressed={student.status === status} onClick={() => handleStatusChange(index, status)} className={cn(
+                  "min-h-11 rounded-lg border px-2.5 text-xs font-semibold capitalize",
+                  student.status === status ? (status === "absent" ? "border-destructive/20 bg-destructive/10 text-destructive" : "bg-secondary text-primary") : "bg-background text-muted-foreground hover:bg-card",
+                )}>{status}</button>
+              ))}
+            </div>
+          </li>
+        ))}
+      </ul>
 
       <ConfirmDialog
         open={finishConfirmOpen}
         onOpenChange={setFinishConfirmOpen}
         title="Finalize attendance?"
-        description="Unmarked students will be marked Absent automatically."
+        description="Students without a status will be marked absent."
         confirmLabel="Finalize"
         isDestructive={false}
         onConfirm={async () => {
@@ -320,14 +292,30 @@ export function AdminAttendanceView() {
   });
 
   return (
-    <div className="space-y-6 animate-in fade-in duration-200">
+    <div className="space-y-5">
+      <TeacherHeading
+        title="Attendance"
+        action={
+          <Can permission="attendance.export">
+            <Button
+              variant="outline"
+              onClick={() => window.open(`/api/v1/attendance/export?date=${selectedDate}`, "_blank")}
+              className="rounded-xl h-11 px-4 text-sm font-semibold gap-1.5"
+            >
+              <Download className="size-4" />
+              <span>Export CSV</span>
+            </Button>
+          </Can>
+        }
+      />
+
       <AdminAssetTiles
         columns={4}
         items={[
-          { label: "Expected", value: overview.expectedToday, icon: CalendarCheck, badge: `${overview.classesToday} classes`, tone: 1 },
-          { label: "Attended", value: overview.attended, icon: CheckCircle2, badge: "Present", tone: 2 },
-          { label: "Absent", value: overview.absent, icon: XCircle, badge: "Recorded", tone: 3 },
-          { label: "Unmarked", value: overview.leftToMark, icon: Clock, badge: "Remaining", tone: 1 },
+          { label: "Expected", value: overview.expectedToday },
+          { label: "Attended", value: overview.attended },
+          { label: "Absent", value: overview.absent },
+          { label: "Unmarked", value: overview.leftToMark },
         ]}
       />
 
@@ -338,29 +326,30 @@ export function AdminAttendanceView() {
             onClick={() => setActiveTab("by-session")}
             className={cn(
               "px-4 py-1.5 rounded-full text-xs font-bold cursor-pointer",
-              activeTab === "by-session" ? "bg-[var(--primary)] text-white" : "text-[var(--muted-foreground)]"
+              activeTab === "by-session" ? "bg-[var(--primary)] text-primary-foreground" : "text-[var(--muted-foreground)]"
             )}
           >
-            By Session
+            By class or test
           </button>
           <button
             type="button"
             onClick={() => setActiveTab("by-student")}
             className={cn(
               "px-4 py-1.5 rounded-full text-xs font-bold cursor-pointer",
-              activeTab === "by-student" ? "bg-[var(--primary)] text-white" : "text-[var(--muted-foreground)]"
+              activeTab === "by-student" ? "bg-[var(--primary)] text-primary-foreground" : "text-[var(--muted-foreground)]"
             )}
           >
-            By Student
+            By student
           </button>
         </div>
 
         <div className="flex items-center gap-2">
           <Input
             type="date"
+            aria-label="Attendance date"
             value={selectedDate}
             onChange={(e) => setSelectedDate(e.target.value)}
-            className="h-10 rounded-full text-xs w-40 bg-white"
+            className="h-10 rounded-full text-xs w-40 bg-background"
           />
           <Can permission="attendance.export">
             <Button
@@ -384,7 +373,7 @@ export function AdminAttendanceView() {
                 onClick={() => setSessionKind("class")}
                 className={cn(
                   "px-3.5 py-1 rounded-full text-xs font-bold cursor-pointer",
-                  sessionKind === "class" ? "bg-white text-[var(--primary)] shadow-2xs" : "text-[var(--muted-foreground)]"
+                  sessionKind === "class" ? "bg-background text-[var(--primary)] shadow-2xs" : "text-[var(--muted-foreground)]"
                 )}
               >
                 Classes
@@ -394,7 +383,7 @@ export function AdminAttendanceView() {
                 onClick={() => setSessionKind("assessment")}
                 className={cn(
                   "px-3.5 py-1 rounded-full text-xs font-bold cursor-pointer",
-                  sessionKind === "assessment" ? "bg-white text-[var(--primary)] shadow-2xs" : "text-[var(--muted-foreground)]"
+                  sessionKind === "assessment" ? "bg-background text-[var(--primary)] shadow-2xs" : "text-[var(--muted-foreground)]"
                 )}
               >
                 Assessments
@@ -466,8 +455,8 @@ export function AdminAttendanceView() {
                   className={cn(
                     "px-3.5 py-1.5 rounded-full text-xs font-semibold border cursor-pointer",
                     selectedStudentId === st.id
-                      ? "bg-[var(--primary)] text-white border-[var(--primary)]"
-                      : "bg-white border-[var(--admin-border)]"
+                      ? "bg-[var(--primary)] text-primary-foreground border-[var(--primary)]"
+                      : "bg-background border-[var(--admin-border)]"
                   )}
                 >
                   {st.name} (@{st.username})

@@ -59,10 +59,8 @@ export default function ChangePasswordPage() {
   return (
     <div className="min-h-screen flex flex-col justify-between p-6 bg-background text-foreground">
       <header className="flex items-center justify-between max-w-5xl w-full mx-auto py-2">
-        <div className="flex items-center gap-3">
-          <div className="size-12 rounded-full bg-primary text-primary-foreground flex items-center justify-center shadow-md">
-            <GraduationCap className="size-6 stroke-[2]" />
-          </div>
+        <div className="flex items-center gap-2.5">
+          <GraduationCap aria-hidden="true" className="size-7 text-primary shrink-0" />
           <div>
             <span className="font-semibold text-xl tracking-tight block">Danuma LMS</span>
             <span className="text-xs text-muted-foreground font-medium block">
@@ -74,19 +72,19 @@ export default function ChangePasswordPage() {
       </header>
 
       <main className="flex items-center justify-center my-auto py-8">
-        <Card className="w-full max-w-md rounded-3xl p-8 border-border bg-card shadow-lg">
-          <div className="space-y-2 text-center pb-6">
-            <h1 className="text-3xl font-semibold tracking-tight text-foreground">
+        <Card className="w-full max-w-md rounded-3xl p-6 sm:p-8 border-border bg-card shadow-lg">
+          <div className="space-y-1.5 text-center pb-5">
+            <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground">
               Set a new password
             </h1>
-            <p className="text-base text-muted-foreground">
-              Please choose a new secure password before continuing.
+            <p className="text-sm text-muted-foreground">
+              Choose a new password with at least 10 characters.
             </p>
           </div>
 
-          <form onSubmit={handleSubmit} className="space-y-5">
+          <form onSubmit={handleSubmit} className="space-y-4">
             {errorMessage && (
-              <div className="rounded-2xl bg-destructive/15 border border-destructive/30 p-4 text-base font-medium text-foreground text-center">
+              <div role="alert" className="rounded-2xl bg-destructive/10 border border-destructive/30 p-3.5 text-sm font-medium text-destructive text-center">
                 {errorMessage}
               </div>
             )}
@@ -154,7 +152,7 @@ export default function ChangePasswordPage() {
       </main>
 
       <footer className="text-center text-sm text-muted-foreground py-4">
-        © Newgen Education Center. All rights reserved.
+        © Danuma LMS. All rights reserved.
       </footer>
     </div>
   );

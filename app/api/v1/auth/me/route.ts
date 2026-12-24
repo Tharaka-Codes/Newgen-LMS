@@ -85,6 +85,7 @@ export const GET = defineRoute({
         role: user.role,
         centerId: user.centerId.toString(),
         centerName: currentCenter?.name || "Education Center",
+        centerTimezone: currentCenter?.timezone,
         assignedCenters,
         avatarUrl: user.avatarUrl,
         socialLinks: user.socialLinks || [],

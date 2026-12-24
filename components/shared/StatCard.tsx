@@ -26,16 +26,14 @@ export function StatCard({
   return (
     <Card
       className={cn(
-        "rounded-3xl p-6 md:p-8 flex flex-col justify-between border-border bg-card shadow-[0_4px_20px_-4px_rgba(24,72,128,0.06)] hover:shadow-md hover:border-primary/30 transition-all",
+        "rounded-2xl p-5 sm:p-6 flex flex-col justify-between border-border bg-card shadow-xs transition-colors",
         className
       )}
     >
       <div className="flex items-center justify-between">
         <span className="text-sm md:text-base font-semibold text-muted-foreground uppercase tracking-wider">{label}</span>
         {Icon && (
-          <div className="size-11 rounded-full bg-secondary text-primary flex items-center justify-center shadow-xs">
-            <Icon className="size-5 stroke-[2]" />
-          </div>
+          <Icon aria-hidden="true" className="size-5 shrink-0 text-primary" />
         )}
       </div>
       <div className="mt-4 space-y-1">
@@ -46,7 +44,7 @@ export function StatCard({
           <p className="text-sm text-muted-foreground font-medium">{subtitle}</p>
         )}
         {trend && (
-          <p className="text-sm text-emerald-600 font-semibold flex items-center gap-1">
+          <p className="text-sm text-success font-semibold flex items-center gap-1">
             {trend.value}
           </p>
         )}

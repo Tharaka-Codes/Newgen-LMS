@@ -1,7 +1,6 @@
 "use client";
 
 import * as React from "react";
-import { useRouter } from "next/navigation";
 import { LogOut } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import {
@@ -27,7 +26,6 @@ interface FloatingSignOutProps {
 }
 
 export function FloatingSignOut({ hideOnMobile }: FloatingSignOutProps = {}) {
-  const router = useRouter();
   const { user } = useAuth();
   const [open, setOpen] = React.useState(false);
   const [isLoggingOut, setIsLoggingOut] = React.useState(false);
@@ -74,7 +72,7 @@ export function FloatingSignOut({ hideOnMobile }: FloatingSignOutProps = {}) {
                   <button
                     type="button"
                     aria-label="Sign Out"
-                    className="flex gap-2 w-32 py-5 backdrop-blur-sm items-center justify-center rounded-full bg-red-500/50 text-foreground border border-red-600 shadow-lg transition-all hover:bg-red-600 hover:scale-105 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+                    className="flex gap-2 w-32 py-5 backdrop-blur-sm items-center justify-center rounded-full bg-destructive text-destructive-foreground border border-destructive shadow-lg transition-all hover:bg-destructive/90 hover:scale-105 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
                   >
                     Sign Out
                     <LogOut className="size-6 stroke-[2]" />

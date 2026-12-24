@@ -6,12 +6,6 @@ import { useAuth } from "@/hooks/useAuth";
 import {
   Check,
   Copy,
-  KeyRound,
-  Plus,
-  Printer,
-  Save,
-  Shield,
-  UserCog,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -161,86 +155,81 @@ export function StudentActionsTab({
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 animate-in fade-in duration-200">
-      {/* Left: Update Profile & Guardian Details */}
-      <div className="lg:col-span-7 bg-white border border-[#DDE8F8] rounded-[26px] p-6 space-y-5">
-        <div className="flex items-center gap-2.5 pb-3 border-b border-[#DDE8F8]">
-          <div className="size-8 rounded-xl bg-[#EBF3FE] text-[#184880] flex items-center justify-center">
-            <UserCog className="size-4" />
-          </div>
-          <div>
-            <h3 className="text-sm font-extrabold text-[#0F172A]">Student & Guardian Profile</h3>
-            <p className="text-[11px] text-[#627D98]">Keep contact records current for outreach.</p>
-          </div>
+      {/* Left: Update Profile & Parent or guardian */}
+      <div className="lg:col-span-7 bg-background border border-border rounded-2xl p-5 sm:p-6 space-y-5">
+        <div className="pb-3 border-b border-border">
+          <h3 className="text-sm font-bold text-foreground">Student and guardian profile</h3>
+          <p className="text-xs text-muted-foreground">Keep contact records current.</p>
         </div>
 
         <form onSubmit={handleSaveDetails} className="space-y-4">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
             <div className="space-y-1">
-              <label className="text-xs font-bold text-[#627D98]">Full Name</label>
+              <label className="text-xs font-bold text-muted-foreground">Full Name</label>
               <Input
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 disabled={!canUpdateStudent}
-                className="rounded-xl h-10 bg-[#F4F8FD] border-[#DDE8F8]"
+                className="rounded-xl h-10 bg-card border-border"
                 required
               />
             </div>
             <div className="space-y-1">
-              <label className="text-xs font-bold text-[#627D98]">Grade</label>
+              <label className="text-xs font-bold text-muted-foreground">Grade</label>
               <Input
                 value={grade}
                 onChange={(e) => setGrade(e.target.value)}
                 disabled={!canUpdateStudent}
                 placeholder="e.g. Grade 11"
-                className="rounded-xl h-10 bg-[#F4F8FD] border-[#DDE8F8]"
+                className="rounded-xl h-10 bg-card border-border"
               />
             </div>
             <div className="space-y-1">
-              <label className="text-xs font-bold text-[#627D98]">Phone</label>
+              <label className="text-xs font-bold text-muted-foreground">Phone</label>
               <Input
                 value={phone}
                 onChange={(e) => setPhone(e.target.value)}
                 disabled={!canUpdateStudent}
                 placeholder="+94 7X XXX XXXX"
-                className="rounded-xl h-10 bg-[#F4F8FD] border-[#DDE8F8]"
+                className="rounded-xl h-10 bg-card border-border"
               />
             </div>
             <div className="space-y-1">
-              <label className="text-xs font-bold text-[#627D98]">Email</label>
+              <label className="text-xs font-bold text-muted-foreground">Email</label>
               <Input
                 type="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 disabled={!canUpdateStudent}
                 placeholder="student@example.com"
-                className="rounded-xl h-10 bg-[#F4F8FD] border-[#DDE8F8]"
+                className="rounded-xl h-10 bg-card border-border"
               />
             </div>
           </div>
 
-          <div className="pt-2 border-t border-[#DDE8F8] space-y-3">
-            <p className="text-xs font-extrabold text-[#0F172A]">Guardian Details</p>
+          <div className="pt-2 border-t border-border space-y-3">
+            <p className="text-xs font-extrabold text-foreground">Parent or guardian</p>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <Input
                 value={guardianName}
                 onChange={(e) => setGuardianName(e.target.value)}
                 disabled={!canUpdateStudent}
                 placeholder="Guardian name"
-                className="rounded-xl h-10 bg-[#F4F8FD] border-[#DDE8F8]"
+                className="rounded-xl h-10 bg-card border-border"
               />
               <Input
                 value={guardianRelation}
                 onChange={(e) => setGuardianRelation(e.target.value)}
                 disabled={!canUpdateStudent}
                 placeholder="Relation"
-                className="rounded-xl h-10 bg-[#F4F8FD] border-[#DDE8F8]"
+                className="rounded-xl h-10 bg-card border-border"
               />
               <Input
                 value={guardianPhone}
                 onChange={(e) => setGuardianPhone(e.target.value)}
                 disabled={!canUpdateStudent}
                 placeholder="Guardian phone"
-                className="rounded-xl h-10 bg-[#F4F8FD] border-[#DDE8F8]"
+                className="rounded-xl h-10 bg-card border-border"
               />
             </div>
           </div>
@@ -250,10 +239,9 @@ export function StudentActionsTab({
               <Button
                 type="submit"
                 disabled={updateProfileMutation.isPending}
-                className="rounded-full h-10 px-6 bg-[#184880] hover:bg-[#184880]/95 text-white text-xs font-bold gap-1.5"
+                className="rounded-xl h-10 px-6 bg-primary hover:bg-primary/90 text-primary-foreground text-xs font-semibold"
               >
-                <Save className="size-3.5" />
-                <span>{updateProfileMutation.isPending ? "Saving..." : "Save Changes"}</span>
+                {updateProfileMutation.isPending ? "Saving…" : "Save changes"}
               </Button>
             </div>
           )}
@@ -263,15 +251,10 @@ export function StudentActionsTab({
       {/* Right: Enrollment, Account Controls, & Shortcuts */}
       <div className="lg:col-span-5 space-y-5">
         {canEnrollClass && (
-          <div className="bg-white border border-[#DDE8F8] rounded-[26px] p-6 space-y-4">
-            <div className="flex items-center gap-2.5 pb-3 border-b border-[#DDE8F8]">
-              <div className="size-8 rounded-xl bg-[#EBF3FE] text-[#184880] flex items-center justify-center">
-                <Plus className="size-4" />
-              </div>
-              <div>
-                <h3 className="text-sm font-extrabold text-[#0F172A]">Enroll in Class</h3>
-                <p className="text-[11px] text-[#627D98]">Assign this student to another batch.</p>
-              </div>
+          <div className="bg-background border border-border rounded-2xl p-5 sm:p-6 space-y-4">
+            <div className="pb-3 border-b border-border">
+              <h3 className="text-sm font-bold text-foreground">Enrol in class</h3>
+              <p className="text-xs text-muted-foreground">Assign this student to another class.</p>
             </div>
 
             <div className="flex flex-col sm:flex-row gap-2.5">
@@ -279,7 +262,7 @@ export function StudentActionsTab({
                 value={selectedClassId}
                 onChange={(e) => setSelectedClassId(e.target.value)}
                 disabled={availableClasses.length === 0}
-                className="flex-1 h-10 rounded-full bg-[#F4F8FD] border-[#DDE8F8] text-xs"
+                className="flex-1 h-10 rounded-full bg-card border-border text-xs"
               >
                 <option value="">
                   {availableClasses.length === 0 ? "Enrolled in all active classes" : "Choose a class..."}
@@ -294,7 +277,8 @@ export function StudentActionsTab({
                 type="button"
                 disabled={!selectedClassId || enrollClassMutation.isPending}
                 onClick={() => selectedClassId && enrollClassMutation.mutate(selectedClassId)}
-                className="rounded-full h-10 px-5 bg-[#184880] hover:bg-[#184880]/95 text-white text-xs font-bold shrink-0"
+                variant="success"
+                className="rounded-full h-10 px-5 text-xs font-semibold shrink-0"
               >
                 {enrollClassMutation.isPending ? "Enrolling..." : "Enroll"}
               </Button>
@@ -302,26 +286,18 @@ export function StudentActionsTab({
           </div>
         )}
 
-        <div className="bg-white border border-[#DDE8F8] rounded-[26px] p-6 space-y-4">
-          <div className="flex items-center gap-2.5 pb-3 border-b border-[#DDE8F8]">
-            <div className="size-8 rounded-xl bg-[#EBF3FE] text-[#184880] flex items-center justify-center">
-              <Shield className="size-4" />
-            </div>
-            <div>
-              <h3 className="text-sm font-extrabold text-[#0F172A]">Account & Security</h3>
-              <p className="text-[11px] text-[#627D98]">Manage credentials, status, and report output.</p>
-            </div>
+        <div className="bg-background border border-border rounded-2xl p-5 sm:p-6 space-y-4">
+          <div className="pb-3 border-b border-border">
+            <h3 className="text-sm font-bold text-foreground">Account and security</h3>
+            <p className="text-xs text-muted-foreground">Manage password, status, and report.</p>
           </div>
 
           <div className="space-y-3">
             {canResetPassword && (
-              <div className="p-4 rounded-2xl bg-[#F4F8FD] border border-[#DDE8F8] flex items-center justify-between gap-3">
+              <div className="p-4 rounded-2xl bg-card border border-border flex items-center justify-between gap-3">
                 <div className="min-w-0">
-                  <p className="text-xs font-extrabold text-[#0F172A] flex items-center gap-1.5">
-                    <KeyRound className="size-3.5 text-[#184880]" />
-                    <span>Reset Password</span>
-                  </p>
-                  <p className="text-[11px] text-[#627D98] mt-0.5">
+                  <p className="text-xs font-bold text-foreground">Reset password</p>
+                  <p className="text-[11px] text-muted-foreground mt-0.5">
                     Generates a temporary login password.
                   </p>
                 </div>
@@ -330,27 +306,31 @@ export function StudentActionsTab({
                   variant="outline"
                   size="sm"
                   onClick={() => setResetConfirmOpen(true)}
-                  className="rounded-full h-9 px-4 text-xs font-bold border-[#DDE8F8] bg-white shrink-0"
+                  className="rounded-xl h-9 px-4 text-xs font-semibold shrink-0 text-primary"
                 >
-                  Reset
+                  Reset password
                 </Button>
               </div>
             )}
 
             {canUpdateStudent && (
-              <div className="p-4 rounded-2xl bg-[#F4F8FD] border border-[#DDE8F8] flex items-center justify-between gap-3">
+              <div className="p-4 rounded-2xl bg-card border border-border flex items-center justify-between gap-3">
                 <div className="min-w-0">
-                  <p className="text-xs font-extrabold text-[#0F172A]">Account Access</p>
-                  <p className="text-[11px] text-[#627D98] mt-0.5 capitalize">
+                  <p className="text-xs font-extrabold text-foreground">Account Access</p>
+                  <p className="text-[11px] text-muted-foreground mt-0.5 capitalize">
                     Currently {student.status}
                   </p>
                 </div>
                 <Button
                   type="button"
-                  variant="outline"
+                  variant={student.status === "active" ? "outline" : "success"}
                   size="sm"
                   onClick={() => setStatusConfirmOpen(true)}
-                  className="rounded-full h-9 px-4 text-xs font-bold border-[#DDE8F8] bg-white shrink-0"
+                  className={
+                    student.status === "active"
+                      ? "rounded-full h-9 px-4 text-xs font-semibold shrink-0 text-destructive border-destructive/30 hover:bg-destructive/10"
+                      : "rounded-full h-9 px-4 text-xs font-semibold shrink-0"
+                  }
                 >
                   {student.status === "active" ? "Disable" : "Activate"}
                 </Button>
@@ -362,18 +342,17 @@ export function StudentActionsTab({
                 type="button"
                 variant="outline"
                 onClick={onOpenAnalysis}
-                className="rounded-full h-9 text-xs font-bold border-[#DDE8F8]"
+                className="rounded-xl h-9 text-xs font-bold border-border"
               >
-                View AI Brief
+                Open insights
               </Button>
               <Button
                 type="button"
                 variant="outline"
                 onClick={() => window.print()}
-                className="rounded-full h-9 text-xs font-bold border-[#DDE8F8] gap-1.5"
+                className="rounded-xl h-9 text-xs font-bold border-border"
               >
-                <Printer className="size-3.5" />
-                <span>Print Report</span>
+                Print report
               </Button>
             </div>
           </div>
@@ -403,32 +382,33 @@ export function StudentActionsTab({
       <Dialog open={!!tempPassword} onOpenChange={() => setTempPassword(null)}>
         <DialogContent className="sm:max-w-md rounded-3xl p-6">
           <DialogHeader>
-            <DialogTitle className="text-lg font-black text-[#0F172A]">
+            <DialogTitle className="text-lg font-black text-foreground">
               Temporary Password Generated
             </DialogTitle>
           </DialogHeader>
           <div className="space-y-4 py-2">
-            <p className="text-xs text-[#627D98]">
+            <p className="text-xs text-muted-foreground">
               Share this password with {student.name}. They will be asked to change it on sign in.
             </p>
-            <div className="p-4 rounded-2xl bg-[#F4F8FD] border border-[#DDE8F8] flex items-center justify-between gap-2">
-              <span className="font-mono text-base font-bold text-[#0F172A] select-all">
+            <div className="p-4 rounded-2xl bg-card border border-border flex items-center justify-between gap-2">
+              <span className="font-mono text-base font-bold text-foreground select-all">
                 {tempPassword}
               </span>
               <Button
                 size="sm"
                 variant="ghost"
                 onClick={handleCopyTempPassword}
+                aria-label="Copy temporary password"
                 className="rounded-full size-8 p-0"
               >
-                {copied ? <Check className="size-4 text-emerald-600" /> : <Copy className="size-4" />}
+                {copied ? <Check className="size-4 text-success" /> : <Copy className="size-4" />}
               </Button>
             </div>
           </div>
           <DialogFooter>
             <Button
               onClick={() => setTempPassword(null)}
-              className="rounded-full bg-[#184880] text-white font-bold text-xs"
+              className="rounded-full text-xs font-semibold"
             >
               Done
             </Button>

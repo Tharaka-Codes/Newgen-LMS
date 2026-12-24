@@ -1,5 +1,7 @@
 "use client";
 
+import { useAuth } from "@/hooks/useAuth";
+
 import * as React from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
@@ -9,13 +11,14 @@ import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ColumnDef } from "@tanstack/react-table";
 import { toast } from "sonner";
-import { Lock, Users, AlertOctagon, Save } from "lucide-react";
+import { Save } from "lucide-react";
 import {
   AdminAssetTiles,
   AdminSectionHeader,
   AdminStatusPill,
   AdminSurface,
 } from "@/components/admin/AdminUI";
+import { TeacherHeading, teacherActionDelete } from "@/components/teacher/TeacherUI";
 
 interface SecurityConfig {
   idleTimeoutMinutes: number;
@@ -56,10 +59,17 @@ interface SecurityResponse {
 }
 
 export default function SecurityPage() {
+  const { user, hasPermission } = useAuth();
+  if (!user) return <p role="status" className="text-sm text-muted-foreground">Loading…</p>;
+  if (!hasPermission("security.view")) return <p className="text-sm text-muted-foreground">You don’t have access to this page.</p>;
+  return <SecurityPageContent />;
+}
+
+function SecurityPageContent() {
   const queryClient = useQueryClient();
   const [sessionToRevoke, setSessionToRevoke] = React.useState<string | null>(null);
 
-  const { data: secData, isLoading } = useQuery<SecurityResponse>({
+  const { data: secData, isLoading, refetch } = useQuery<SecurityResponse>({
     queryKey: ["security-overview"],
     queryFn: async () => {
       const res = await fetch("/api/v1/security");
@@ -91,7 +101,7 @@ export default function SecurityPage() {
   }
 
   const data = secData?.data;
-  if (!data) return null;
+  if (!data) return <p role="alert" className="rounded-xl border p-4 text-sm">Couldn’t load security settings. <button type="button" className="min-h-11 font-semibold text-primary" onClick={() => void refetch()}>Try again</button></p>;
 
   const sessionColumns: ColumnDef<ActiveSessionItem>[] = [
     {
@@ -120,29 +130,31 @@ export default function SecurityPage() {
     },
     {
       id: "actions",
-      header: "Action",
+      header: "Actions",
       cell: ({ row }) => (
-        <Button variant="outline" size="sm" className="rounded-full h-8 text-xs text-rose-600" onClick={() => setSessionToRevoke(row.original.id)}>
-          Revoke
-        </Button>
+        <button type="button" className={teacherActionDelete} onClick={() => setSessionToRevoke(row.original.id)}>
+          Sign out
+        </button>
       ),
     },
   ];
 
   return (
-    <div className="space-y-6 animate-in fade-in duration-200">
+    <div className="space-y-6">
+      <TeacherHeading title="Security" />
+
       <AdminAssetTiles
         columns={3}
         items={[
-          { label: "Active Sessions", value: data.activeSessions.length, icon: Users, badge: "Signed in", tone: 1 },
-          { label: "Failed Logins", value: data.failedLogins.length, icon: AlertOctagon, badge: "Blocked", tone: 2 },
-          { label: "Idle Timeout", value: `${data.config.idleTimeoutMinutes}m`, icon: Lock, badge: "Policy", tone: 3 },
+          { label: "Signed-in devices", value: data.activeSessions.length },
+          { label: "Failed sign-ins", value: data.failedLogins.length },
+          { label: "Idle timeout", value: `${data.config.idleTimeoutMinutes}m` },
         ]}
       />
 
       <div className="grid gap-6 lg:grid-cols-12">
         <div className="lg:col-span-6">
-          <AdminSectionHeader title="Session Policy" />
+          <AdminSectionHeader title="Session rules" />
           <SecurityConfigForm
             config={data.config}
             onSaved={() => queryClient.invalidateQueries({ queryKey: ["security-overview"] })}
@@ -150,7 +162,7 @@ export default function SecurityPage() {
         </div>
 
         <div className="lg:col-span-6">
-          <AdminSectionHeader title="Failed Logins" />
+          <AdminSectionHeader title="Failed sign-ins" />
           <AdminSurface className="p-5 space-y-2.5 max-h-[340px] overflow-y-auto">
             {data.failedLogins.length > 0 ? (
               data.failedLogins.map((fail) => (
@@ -173,18 +185,18 @@ export default function SecurityPage() {
       </div>
 
       <div>
-        <AdminSectionHeader title="Active Sessions" />
+        <AdminSectionHeader title="Signed-in devices" />
         <AdminSurface className="p-2 sm:p-4">
-          <DataTable columns={sessionColumns} data={data.activeSessions} emptyMessage="No active sessions." />
+          <DataTable mobileStacked columns={sessionColumns} data={data.activeSessions} emptyMessage="No active sessions." />
         </AdminSurface>
       </div>
 
       <ConfirmDialog
         open={!!sessionToRevoke}
         onOpenChange={(open) => !open && setSessionToRevoke(null)}
-        title="Revoke session?"
-        description="User will be signed out immediately."
-        confirmLabel="Revoke"
+        title="Sign out this device?"
+        description="This ends the device’s session."
+        confirmLabel="Sign out"
         onConfirm={() => {
           if (sessionToRevoke) revokeMutation.mutate(sessionToRevoke);
         }}

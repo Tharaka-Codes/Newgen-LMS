@@ -231,8 +231,8 @@ export function StaffLeaderboardView() {
               />
             </div>
             <div className="space-y-1.5">
-              <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-50 text-amber-700 border border-amber-200 text-xs font-bold uppercase tracking-wider">
-                <Crown className="size-3.5 fill-amber-500 text-amber-500" />
+              <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-warm-surface text-warm border border-border text-xs font-bold uppercase tracking-wider">
+                <Crown className="size-3.5 fill-warm text-warm" />
                 <span>Rank #1 • Best Student</span>
               </div>
               <h2 className="text-xl sm:text-2xl font-black text-foreground">
@@ -311,11 +311,11 @@ export function StaffLeaderboardView() {
                     <div className="flex items-center gap-3 sm:gap-4 min-w-0">
                       <div className="w-8 flex items-center justify-center shrink-0">
                         {isTop1 ? (
-                          <Crown className="size-6 text-amber-500 stroke-[2.2]" />
+                          <Crown className="size-6 text-warm stroke-[2.2]" />
                         ) : displayRank === 2 ? (
-                          <Medal className="size-5 text-slate-500 stroke-[2.2]" />
+                          <Medal className="size-5 text-muted-foreground stroke-[2.2]" />
                         ) : displayRank === 3 ? (
-                          <Medal className="size-5 text-amber-700 stroke-[2.2]" />
+                          <Medal className="size-5 text-chart-4 stroke-[2.2]" />
                         ) : (
                           <span className="text-sm font-black text-muted-foreground tabular-nums">
                             #{displayRank}
@@ -337,13 +337,13 @@ export function StaffLeaderboardView() {
                           {/* Movement */}
                           <span className="inline-flex items-center text-xs font-semibold shrink-0">
                             {entry.movement === "up" && (
-                              <span className="text-emerald-600 flex items-center">
+                              <span className="text-success flex items-center">
                                 <ArrowUp className="size-3.5 stroke-[2.5]" />
                                 {entry.movementDelta}
                               </span>
                             )}
                             {entry.movement === "down" && (
-                              <span className="text-rose-600 flex items-center">
+                              <span className="text-destructive flex items-center">
                                 <ArrowDown className="size-3.5 stroke-[2.5]" />
                                 {entry.movementDelta}
                               </span>

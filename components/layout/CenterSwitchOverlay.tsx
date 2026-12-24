@@ -3,7 +3,6 @@
 import * as React from "react";
 import { useAuth } from "@/hooks/useAuth";
 import { CenterSwitchLoader } from "./CenterSwitchLoader";
-import { Building2, Sparkles } from "lucide-react";
 
 export function CenterSwitchOverlay() {
   const { isSwitchingCenter, switchingCenterName } = useAuth();
@@ -14,7 +13,7 @@ export function CenterSwitchOverlay() {
     <div
       role="status"
       aria-live="polite"
-      className="fixed inset-0 z-[100] flex flex-col items-center justify-center bg-white/95 dark:bg-slate-950/95 text-foreground backdrop-blur-xl transition-all duration-300 animate-in fade-in"
+      className="fixed inset-0 z-[100] flex flex-col items-center justify-center bg-background/95 text-foreground backdrop-blur-xl transition-all duration-300 animate-in fade-in"
     >
       <div className="flex flex-col items-center justify-center p-8 max-w-md w-full text-center space-y-6">
         {/* Custom Glowing Orbit Center Switch Loader with Animated 'Switching' Letters */}

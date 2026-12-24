@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
+import { TeacherHeading, TeacherLink } from "@/components/teacher/TeacherUI";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/hooks/useAuth";
@@ -10,19 +11,12 @@ import {
   BookOpen,
   UserCheck,
   Award,
-  Calendar,
-  Clock,
-  Sparkles,
   Plus,
-  Trash2,
-  TrendingUp,
   Search,
-  ExternalLink,
   AlertCircle,
 } from "lucide-react";
 import { SmartBackButton } from "@/components/shared/BackNavigation";
 import { Button } from "@/components/ui/button";
-import { Skeleton } from "@/components/ui/skeleton";
 import { DataLoader } from "@/components/ui/data-loader";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
@@ -44,7 +38,7 @@ export default function ExamDetailsPage() {
       fallback={
         <div className="space-y-6 animate-pulse">
           <div className="h-44 bg-muted/60 rounded-3xl" />
-          <div className="h-12 bg-muted/40 rounded-2xl w-96" />
+          <div className="h-12 bg-muted/40 rounded-2xl w-full max-w-96" />
           <div className="h-64 bg-card rounded-3xl border border-border" />
         </div>
       }
@@ -59,7 +53,7 @@ function ExamDetailsContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const queryClient = useQueryClient();
-  const { user } = useAuth();
+  const { user, hasPermission, hasAnyPermission } = useAuth();
 
   const slugParam = (params?.slug as string) || "";
   const currentTab = (searchParams?.get("tab") as TabType) || "overview";
@@ -70,7 +64,7 @@ function ExamDetailsContent() {
     router.replace(`/exams/${slugParam}?${sp.toString()}`);
   };
 
-  // Fetch Assessment Details
+  // Fetch Test details
   const { data: examData, isLoading, error } = useQuery({
     queryKey: ["exam-details", slugParam],
     queryFn: async () => {
@@ -161,7 +155,7 @@ function ExamDetailsContent() {
     return (
       <div className="space-y-6 animate-pulse">
         <div className="h-44 bg-muted/60 rounded-3xl" />
-        <div className="h-12 bg-muted/40 rounded-2xl w-96" />
+        <div className="h-12 bg-muted/40 rounded-2xl w-full max-w-96" />
         <div className="h-64 bg-card rounded-3xl border border-border" />
       </div>
     );
@@ -169,15 +163,15 @@ function ExamDetailsContent() {
 
   if (error || !exam) {
     return (
-      <div className="bg-card border border-border rounded-3xl p-12 text-center space-y-4">
-        <AlertCircle className="size-12 text-rose-500 mx-auto" />
+      <div className="bg-card border border-border rounded-3xl p-5 sm:p-8 text-center space-y-4">
+        <AlertCircle className="size-12 text-destructive mx-auto" />
         <h2 className="text-xl font-black text-foreground">Assessment Not Found</h2>
         <p className="text-sm text-muted-foreground max-w-md mx-auto">
           {error instanceof Error ? error.message : "The exam or test you are looking for does not exist."}
         </p>
         <SmartBackButton
           fallbackHref="/exams"
-          fallbackLabel="Back to Exams & Tests"
+          fallbackLabel="Back to tests"
           variant="button"
         />
       </div>
@@ -212,53 +206,22 @@ function ExamDetailsContent() {
       <div>
         <SmartBackButton
           fallbackHref="/exams"
-          fallbackLabel="Back to Exams & Tests"
+          fallbackLabel="Back to tests"
           className="text-muted-foreground hover:text-foreground"
         />
       </div>
 
-      {/* Banner */}
-      <section className="rounded-3xl p-6 sm:p-8 md:p-9 bg-[#184880] text-white relative overflow-hidden shadow-[0_4px_20px_-4px_rgba(24,72,128,0.12)]">
-        <div className="relative z-10 space-y-4 max-w-2xl">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="px-3 py-1 rounded-full text-xs font-black uppercase tracking-wider bg-white/20 text-white">
-              {exam.type || "exam"}
-            </span>
-            <span className="px-3 py-1 rounded-full text-xs font-bold capitalize bg-white/10 text-white">
-              {(exam.status || "scheduled").replace("_", " ")}
-            </span>
-            <span className="px-3 py-1 rounded-full text-xs font-bold bg-white/10 text-white">
-              Total: {exam.totalMarks || 100} Marks
-            </span>
+        <section className="space-y-2 rounded-3xl border bg-secondary p-5 sm:p-7">
+          <TeacherHeading title={exam.title} subtitle={[exam.subject || exam.subjectName, `${exam.totalMarks} marks`].filter(Boolean).join(" · ")} />
+          <div className="flex flex-wrap items-center gap-x-4">
+            {hasPermission("marks.evaluate") && exam.status !== "draft" && <TeacherLink href={`/evaluate-marks?assessmentId=${exam.id || slugParam}`}>Enter marks</TeacherLink>}
+            {hasAnyPermission(["attendance.view", "attendance.mark", "attendance.create"]) && <TeacherLink href={`/attendance?assessmentId=${exam.id || slugParam}`}>Attendance</TeacherLink>}
           </div>
+        </section>
 
-          <h1 className="text-2xl sm:text-4xl font-extrabold tracking-tight text-white leading-tight">
-            {exam.title}
-          </h1>
-
-          <p className="text-xs sm:text-sm text-white/80 font-medium leading-relaxed">
-            {exam.subject || exam.subjectName || "Subject Assessment"} • Scheduled for {exam.scheduledAt ? new Date(exam.scheduledAt).toLocaleDateString() : (exam.sessions?.[0]?.date || "Upcoming")}
-          </p>
-
-          <div className="flex flex-wrap gap-4 pt-2 text-xs text-white/90">
-            <div className="flex items-center gap-1.5 bg-white/10 px-3 py-1.5 rounded-full">
-              <BookOpen className="size-3.5 text-white" />
-              <span>{assignedClasses.length} Classes</span>
-            </div>
-            <div className="flex items-center gap-1.5 bg-white/10 px-3 py-1.5 rounded-full">
-              <UserCheck className="size-3.5 text-white" />
-              <span>{evaluators.length} Evaluators</span>
-            </div>
-            <div className="flex items-center gap-1.5 bg-white/10 px-3 py-1.5 rounded-full">
-              <Award className="size-3.5 text-white" />
-              <span>{results.summary.submittedCount} Submissions</span>
-            </div>
-          </div>
-        </div>
-      </section>
 
       {/* Tabs */}
-      <div className="flex items-center gap-1 sm:gap-2 p-1.5 bg-card border border-border rounded-2xl shadow-xs overflow-x-auto">
+      <div className="flex flex-wrap items-center gap-1 rounded-xl border bg-card p-1.5">
         {TABS.map((tab) => {
           const Icon = tab.icon;
           const isActive = currentTab === tab.id;
@@ -266,6 +229,7 @@ function ExamDetailsContent() {
             <button
               key={tab.id}
               onClick={() => setTab(tab.id)}
+              aria-pressed={isActive}
               className={cn(
                 "flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-all shrink-0",
                 isActive
@@ -274,19 +238,19 @@ function ExamDetailsContent() {
               )}
             >
               <Icon className="size-4" />
-              <span>{tab.label}</span>
+              <span>{tab.id === "staff" ? "Staff" : tab.label}</span>
               {tab.id === "classes" && (
-                <span className={cn("px-1.5 py-0.5 rounded-full text-[10px]", isActive ? "bg-white/20 text-white" : "bg-secondary text-muted-foreground")}>
+                <span className={cn("px-1.5 py-0.5 rounded-full text-[10px]", isActive ? "bg-primary-foreground/20 text-primary-foreground" : "bg-secondary text-muted-foreground")}>
                   {assignedClasses.length}
                 </span>
               )}
               {tab.id === "staff" && (
-                <span className={cn("px-1.5 py-0.5 rounded-full text-[10px]", isActive ? "bg-white/20 text-white" : "bg-secondary text-muted-foreground")}>
+                <span className={cn("px-1.5 py-0.5 rounded-full text-[10px]", isActive ? "bg-primary-foreground/20 text-primary-foreground" : "bg-secondary text-muted-foreground")}>
                   {evaluators.length}
                 </span>
               )}
               {tab.id === "results" && (
-                <span className={cn("px-1.5 py-0.5 rounded-full text-[10px]", isActive ? "bg-white/20 text-white" : "bg-secondary text-muted-foreground")}>
+                <span className={cn("px-1.5 py-0.5 rounded-full text-[10px]", isActive ? "bg-primary-foreground/20 text-primary-foreground" : "bg-secondary text-muted-foreground")}>
                   {results.summary.submittedCount}
                 </span>
               )}
@@ -343,7 +307,7 @@ function ExamDetailsContent() {
                 </div>
                 <div className="flex items-center justify-between p-3 rounded-2xl bg-secondary/40">
                   <span className="text-xs font-semibold text-muted-foreground">Pass Rate</span>
-                  <span className="text-sm font-black text-emerald-600">{results.summary.passRate}%</span>
+                  <span className="text-sm font-black text-success">{results.summary.passRate}%</span>
                 </div>
                 <div className="flex items-center justify-between p-3 rounded-2xl bg-secondary/40">
                   <span className="text-xs font-semibold text-muted-foreground">Highest Score</span>
@@ -372,10 +336,9 @@ function ExamDetailsContent() {
                   <div>
                     <Link
                       href={`/classes/${c.slug || c.id}`}
-                      className="text-sm font-extrabold text-foreground hover:text-primary transition-colors flex items-center gap-1.5"
+                      className="text-sm font-bold text-foreground hover:text-primary hover:underline"
                     >
-                      <span>{c.name}</span>
-                      <ExternalLink className="size-3 text-muted-foreground" />
+                      {c.name}
                     </Link>
                     <p className="text-xs text-muted-foreground mt-0.5">
                       Grade: {c.grade || "-"} • {c.type} • {c.enrolledCount || 0} Students Enrolled
@@ -403,11 +366,12 @@ function ExamDetailsContent() {
               <p className="text-xs text-muted-foreground mt-0.5">Staff members authorized to grade submissions.</p>
             </div>
             <Button
+              variant="success"
               onClick={() => setEvaluatorModalOpen(true)}
-              className="rounded-full bg-primary text-primary-foreground font-bold text-xs"
+              className="rounded-full font-semibold text-xs"
             >
               <Plus className="size-3.5 mr-1.5" />
-              Assign Evaluator
+              Assign evaluator
             </Button>
           </div>
 
@@ -424,21 +388,19 @@ function ExamDetailsContent() {
                   <div>
                     <Link
                       href={`/staff/${st.username}`}
-                      className="text-sm font-extrabold text-foreground hover:text-primary transition-colors flex items-center gap-1.5"
+                      className="text-sm font-bold text-foreground hover:text-primary hover:underline"
                     >
-                      <span>{st.name}</span>
-                      <ExternalLink className="size-3 text-muted-foreground" />
+                      {st.name}
                     </Link>
                     <p className="text-xs text-muted-foreground mt-0.5">@{st.username} • {st.title || "Staff"}</p>
                   </div>
-                  <Button
-                    variant="ghost"
-                    size="sm"
+                  <button
+                    type="button"
                     onClick={() => setStaffToUnassign({ id: st.id, name: st.name })}
-                    className="text-rose-600 hover:text-rose-700 hover:bg-rose-50 rounded-full size-8 p-0"
+                    className="text-xs font-semibold text-destructive hover:underline cursor-pointer"
                   >
-                    <Trash2 className="size-3.5" />
-                  </Button>
+                    Remove
+                  </button>
                 </div>
               ))}
             </div>
@@ -457,7 +419,7 @@ function ExamDetailsContent() {
             </div>
             <div className="p-4 rounded-2xl bg-card border border-border shadow-xs">
               <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Pass Rate</span>
-              <p className="text-xl font-black text-emerald-600 mt-1">{results.summary.passRate}%</p>
+              <p className="text-xl font-black text-success mt-1">{results.summary.passRate}%</p>
             </div>
             <div className="p-4 rounded-2xl bg-card border border-border shadow-xs">
               <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Highest Mark</span>
@@ -465,7 +427,7 @@ function ExamDetailsContent() {
             </div>
             <div className="p-4 rounded-2xl bg-card border border-border shadow-xs">
               <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Lowest Mark</span>
-              <p className="text-xl font-black text-rose-600 mt-1">{results.summary.lowestScore}</p>
+              <p className="text-xl font-black text-destructive mt-1">{results.summary.lowestScore}</p>
             </div>
           </div>
 
@@ -510,10 +472,9 @@ function ExamDetailsContent() {
                     <div>
                       <Link
                         href={`/students/${m.studentUsername}`}
-                        className="text-sm font-extrabold text-foreground hover:text-primary transition-colors flex items-center gap-1.5"
+                        className="text-sm font-bold text-foreground hover:text-primary hover:underline"
                       >
-                        <span>{m.studentName}</span>
-                        <ExternalLink className="size-3 text-muted-foreground" />
+                        {m.studentName}
                       </Link>
                       <p className="text-xs text-muted-foreground mt-0.5">
                         @{m.studentUsername} {m.feedback ? `• "${m.feedback}"` : ""}
@@ -582,11 +543,12 @@ function ExamDetailsContent() {
               Cancel
             </Button>
             <Button
+              variant="success"
               onClick={() => assignEvaluatorMutation.mutate(selectedStaffId)}
               disabled={!selectedStaffId || assignEvaluatorMutation.isPending}
-              className="rounded-full bg-primary text-primary-foreground text-xs font-bold"
+              className="rounded-full text-xs font-semibold"
             >
-              Assign
+              Assign evaluator
             </Button>
           </DialogFooter>
         </DialogContent>

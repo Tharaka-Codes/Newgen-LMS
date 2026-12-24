@@ -1,7 +1,6 @@
 "use client";
 
 import * as React from "react";
-import Image from "next/image";
 import Link from "next/link";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/hooks/useAuth";
@@ -11,30 +10,26 @@ import { ApiFieldError, applyApiFieldErrors } from "@/lib/api-error";
 import { z } from "zod";
 import { FormLabel, FormError, inputErrorClass } from "@/components/ui/form-field";
 import {
-  Users,
-  Award,
-  AlertCircle,
-  TrendingUp,
-  Search,
-  ArrowRight,
-  UserCheck,
   Plus,
-  Edit,
-  Trash2,
-  KeyRound,
   Copy,
   Check,
-  ExternalLink,
-  GraduationCap,
-  LayoutGrid,
-  Table2,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
-import { Skeleton } from "@/components/ui/skeleton";
 import { DataLoader } from "@/components/ui/data-loader";
-import { CardThemeBar } from "./CardThemeBar";
-import { CardTypeFlag } from "./CardTypeFlag";
+import {
+  TeacherHeading,
+  TeacherSearch,
+  TeacherStatus,
+  TeacherViewSwitch,
+  teacherAction,
+  teacherActionDelete,
+  teacherActionNeutral,
+  teacherCard,
+  teacherCardFooter,
+  teacherNeutralBtn,
+  teacherSuccess,
+} from "./TeacherUI";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import {
   Dialog,
@@ -117,6 +112,7 @@ const editStudentSchema = z.object({
 type EditStudentFormValues = z.infer<typeof editStudentSchema>;
 
 export function TeacherStudentsView() {
+  const { hasPermission } = useAuth();
   const { user } = useAuth();
   const queryClient = useQueryClient();
 
@@ -364,28 +360,31 @@ export function TeacherStudentsView() {
   const weakCount = students.filter((s) => s.group === "weak").length;
 
   return (
-    <div className="space-y-6 sm:space-y-8 animate-in fade-in duration-300">
-      {/* 1. TOP HEADER: Solid Blue Banner (2/3) + 2x2 Stats Cards (1/3) */}
-      <section className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
-        {/* Banner: 8 cols on lg (2/3 width) - Solid single blue, NO gradient, large image */}
-        <div className="lg:col-span-8 rounded-3xl p-6 sm:p-8 md:p-9 bg-[#184880] text-white relative overflow-hidden shadow-[0_4px_20px_-4px_rgba(24,72,128,0.12)] min-h-[220px] flex flex-col justify-between">
-          <div className="relative z-10 max-w-sm sm:max-w-md space-y-3">
-            <h2 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-white leading-tight">
-              My Students Directory
-            </h2>
-            <p className="text-xs sm:text-sm text-white/80 font-medium leading-relaxed">
-              Register new students, assign batches, monitor performance standings, and manage profile credentials seamlessly.
-            </p>
-            <div className="flex flex-wrap items-center gap-2.5 pt-2">
+    <div className="space-y-5">
+      <TeacherHeading
+        title="Students"
+        action={
+          <div className="flex flex-wrap items-center gap-2">
+            {hasPermission("students.export") && (
               <button
                 type="button"
+                className={teacherNeutralBtn}
+                onClick={() => window.open("/api/v1/students/export", "_blank")}
+              >
+                Export CSV
+              </button>
+            )}
+            {hasPermission("students.create") && (
+              <button
+                type="button"
+                className={teacherSuccess}
                 onClick={() => {
                   registerForm.reset({
                     name: "",
                     username: "",
                     password: "",
                     grade: "",
-                    classId: teacherClasses.length > 0 ? teacherClasses[0].id : "",
+                    classId: teacherClasses[0]?.id || "",
                     email: "",
                     phone: "",
                     guardianName: "",
@@ -393,415 +392,176 @@ export function TeacherStudentsView() {
                   });
                   setCreateOpen(true);
                 }}
-                className="inline-flex items-center gap-2 px-6 py-2.5 rounded-full bg-white text-primary hover:bg-white/95 font-bold text-xs sm:text-sm shadow-md transition-all hover:scale-[1.02] active:scale-95"
               >
-                <Plus className="size-4" />
-                <span>Add a Student</span>
+                <Plus aria-hidden="true" className="size-4" /> Add student
               </button>
-              <Link
-                href="/analysis"
-                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-white/10 hover:bg-white/20 text-white font-bold text-xs sm:text-sm transition-all backdrop-blur-xs"
-              >
-                <TrendingUp className="size-4" />
-                <span>Performance Insights</span>
-              </Link>
-            </div>
+            )}
           </div>
+        }
+      />
 
-          {/* Large Right Illustration */}
-          <div className="pointer-events-none absolute right-2 sm:right-4 md:right-6 top-0 bottom-0 w-48 sm:w-64 md:w-80 lg:w-96 xl:w-[420px] z-10 flex items-center justify-end py-2 sm:py-3">
-            <div className="relative w-full h-full max-h-[260px]">
-              <Image
-                src="/images/teacher-student-bg.webp"
-                alt="Students"
-                fill
-                priority
-                className="object-contain object-right drop-shadow-xl"
-              />
-            </div>
-          </div>
-        </div>
-
-        {/* Search Bar + Theme Swatches + 4 Stats Cards */}
-        <div className="lg:col-span-4 flex flex-col justify-between gap-2.5">
-          {/* Search bar on top */}
-          <div className="relative w-full">
-            <Search className="size-4 text-muted-foreground absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-            <input
-              type="text"
-              placeholder="Search students..."
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              className="w-full h-10 pl-10 pr-4 rounded-full bg-card border border-border text-xs sm:text-sm placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/20 shadow-xs"
-            />
-          </div>
-
-          {/* Quick Apple-style Color Palette Bar */}
-          <CardThemeBar />
-
-          {/* 4 Stats Cards tightly grouped in 2x2 grid */}
-          <div className="grid grid-cols-2 gap-2.5">
-            <div className="bg-card border border-border rounded-2xl p-3 sm:p-3.5 shadow-[0_4px_20px_-4px_rgba(24,72,128,0.06)] hover:border-primary/30 transition-all flex items-center gap-2.5">
-              <div className="size-9 sm:size-10 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0">
-                <Users className="size-4 sm:size-5" />
-              </div>
-              <div className="min-w-0">
-                <p className="text-lg sm:text-xl font-black text-foreground tabular-nums leading-tight">
-                  {students.length}
-                </p>
-                <p className="text-[10px] sm:text-[11px] font-semibold text-muted-foreground truncate">
-                  Total Enrolled
-                </p>
-              </div>
-            </div>
-
-            <div className="bg-card border border-border rounded-2xl p-3 sm:p-3.5 shadow-[0_4px_20px_-4px_rgba(24,72,128,0.06)] hover:border-primary/30 transition-all flex items-center gap-2.5">
-              <div className="size-9 sm:size-10 rounded-xl bg-emerald-500/10 text-emerald-600 flex items-center justify-center shrink-0">
-                <Award className="size-4 sm:size-5" />
-              </div>
-              <div className="min-w-0">
-                <p className="text-lg sm:text-xl font-black text-foreground tabular-nums leading-tight">
-                  {excellentCount}
-                </p>
-                <p className="text-[10px] sm:text-[11px] font-semibold text-muted-foreground truncate">
-                  High Performers
-                </p>
-              </div>
-            </div>
-
-            <div className="bg-card border border-border rounded-2xl p-3 sm:p-3.5 shadow-[0_4px_20px_-4px_rgba(24,72,128,0.06)] hover:border-primary/30 transition-all flex items-center gap-2.5">
-              <div className="size-9 sm:size-10 rounded-xl bg-sky-500/10 text-sky-600 flex items-center justify-center shrink-0">
-                <UserCheck className="size-4 sm:size-5" />
-              </div>
-              <div className="min-w-0">
-                <p className="text-lg sm:text-xl font-black text-foreground tabular-nums leading-tight">
-                  {mediumCount}
-                </p>
-                <p className="text-[10px] sm:text-[11px] font-semibold text-muted-foreground truncate">
-                  Good Standing
-                </p>
-              </div>
-            </div>
-
-            <div className="bg-card border border-border rounded-2xl p-3 sm:p-3.5 shadow-[0_4px_20px_-4px_rgba(24,72,128,0.06)] hover:border-primary/30 transition-all flex items-center gap-2.5">
-              <div className="size-9 sm:size-10 rounded-xl bg-amber-500/10 text-amber-600 flex items-center justify-center shrink-0">
-                <AlertCircle className="size-4 sm:size-5" />
-              </div>
-              <div className="min-w-0">
-                <p className="text-lg sm:text-xl font-black text-foreground tabular-nums leading-tight">
-                  {weakCount}
-                </p>
-                <p className="text-[10px] sm:text-[11px] font-semibold text-muted-foreground truncate">
-                  Needs Help
-                </p>
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* 2. Filter Tabs & View Mode Switcher (Cards / Table) */}
-      <section className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-none">
-          {(
-            [
-              { id: "all", label: "All Students", count: students.length },
-              { id: "excellent", label: "High Performers", count: excellentCount },
-              { id: "medium", label: "Good", count: mediumCount },
-              { id: "weak", label: "Needs Help", count: weakCount },
-            ] as const
-          ).map((tab) => (
-            <button
-              key={tab.id}
-              onClick={() => setGroupFilter(tab.id)}
-              className={cn(
-                "h-10 px-4 rounded-full text-xs font-bold transition-all whitespace-nowrap flex items-center gap-2",
-                groupFilter === tab.id
-                  ? "bg-primary text-primary-foreground shadow-xs"
-                  : "bg-card border border-border text-muted-foreground hover:text-foreground hover:bg-secondary/60"
-              )}
-            >
-              <span>{tab.label}</span>
-              <span
+      {/* Search, Filter Tabs & View Mode Switcher grouped */}
+      <section className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap flex-1 items-center gap-3 min-w-0">
+          <TeacherSearch label="Find a student" value={search} onChange={setSearch} />
+          <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 scrollbar-none">
+            {(
+              [
+                { id: "all", label: "All", count: students.length },
+                { id: "excellent", label: "Doing well", count: excellentCount },
+                { id: "medium", label: "Good", count: mediumCount },
+                { id: "weak", label: "Needs help", count: weakCount },
+              ] as const
+            ).map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setGroupFilter(tab.id)}
                 className={cn(
-                  "px-1.5 py-0.5 rounded-full text-[10px]",
-                  groupFilter === tab.id ? "bg-white/20 text-white" : "bg-secondary text-muted-foreground"
+                  "h-10 px-3.5 rounded-full text-xs font-semibold transition-colors whitespace-nowrap flex items-center gap-1.5 cursor-pointer",
+                  groupFilter === tab.id
+                    ? "bg-primary text-primary-foreground"
+                    : "bg-card border border-border text-muted-foreground hover:text-foreground hover:bg-secondary/60"
                 )}
               >
-                {tab.count}
-              </span>
-            </button>
-          ))}
+                <span>{tab.label}</span>
+                <span
+                  className={cn(
+                    "px-1.5 py-0.5 rounded-full text-[10px]",
+                    groupFilter === tab.id ? "bg-primary-foreground/20 text-primary-foreground" : "bg-secondary text-muted-foreground"
+                  )}
+                >
+                  {tab.count}
+                </span>
+              </button>
+            ))}
+          </div>
         </div>
 
-        {/* View Mode Toggle: Cards (Default) vs Table */}
-        <div className="flex items-center bg-secondary/80 border border-border rounded-full p-1 shadow-2xs shrink-0 self-start sm:self-auto">
-          <button
-            type="button"
-            onClick={() => setViewMode("cards")}
-            className={cn(
-              "inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold transition-all cursor-pointer",
-              viewMode === "cards"
-                ? "bg-white text-primary shadow-xs"
-                : "text-muted-foreground hover:text-foreground"
-            )}
-          >
-            <LayoutGrid className="size-3.5" />
-            <span>Cards</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setViewMode("table")}
-            className={cn(
-              "inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold transition-all cursor-pointer",
-              viewMode === "table"
-                ? "bg-white text-primary shadow-xs"
-                : "text-muted-foreground hover:text-foreground"
-            )}
-          >
-            <Table2 className="size-3.5" />
-            <span>Table</span>
-          </button>
-        </div>
+        <TeacherViewSwitch value={viewMode} onChange={setViewMode} />
       </section>
 
-      {/* 3. Students Content (Cards or Table) */}
+      {/* Students Content (Cards or Table) */}
       {isLoading ? (
-        <DataLoader text="Loading students..." minHeight="min-h-[260px]" />
+        <DataLoader text="Loading students…" minHeight="min-h-[260px]" />
       ) : filtered.length === 0 ? (
-        <div className="rounded-3xl border border-dashed border-border bg-card p-12 text-center space-y-3">
-          <Users className="size-12 mx-auto text-muted-foreground/40" />
-          <h4 className="font-extrabold text-base text-foreground">No students found</h4>
-          <p className="text-xs text-muted-foreground max-w-sm mx-auto">
-            Try adjusting your search query or click &quot;Add a Student&quot; to enroll a new student.
-          </p>
-        </div>
+        <TeacherStatus>{students.length ? "No students match your filter." : "No students yet."}</TeacherStatus>
       ) : viewMode === "cards" ? (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5 animate-in fade-in duration-300">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
           {filtered.map((st) => {
-            const initials = st.name
-              .split(" ")
-              .map((n) => n[0])
-              .slice(0, 2)
-              .join("")
-              .toUpperCase();
-
             const isEx = st.group === "excellent";
             const isWeak = st.group === "weak";
+            const groupLabel = isEx ? "Doing well" : isWeak ? "Needs help" : "Good";
+            const hasScore = st.performanceScore !== null && st.performanceScore !== undefined;
+            const identifier = st.admissionNo || `@${st.username}`;
 
             return (
-              <div
-                key={st.id}
-                className="card-themed rounded-3xl p-5 shadow-[0_4px_20px_-4px_rgba(24,72,128,0.06)] hover:shadow-md transition-all flex flex-col justify-between space-y-3.5 group border relative"
-              >
-                {/* 1. Top Row: Avatar + Student Name + Username / Admission + Status Tag */}
-                <div className="flex items-start justify-between gap-3">
-                  <div className="flex items-center gap-3 min-w-0 flex-1">
-                    <Link
-                      href={`/students/${st.username}`}
-                      className="size-11 rounded-2xl card-themed-tag font-black text-sm flex items-center justify-center border border-border/70 shrink-0 shadow-xs group-hover:scale-105 transition-transform"
-                    >
-                      {initials}
+              <div key={st.id} className={teacherCard}>
+                <div>
+                  <h2 className="text-base font-bold text-foreground break-words">
+                    <Link href={`/students/${st.username}`} className="hover:text-primary hover:underline">
+                      {st.name}
                     </Link>
-                    <div className="min-w-0 flex-1">
-                      <Link
-                        href={`/students/${st.username}`}
-                        className="font-extrabold text-sm sm:text-base text-foreground truncate block group-hover:text-primary transition-colors leading-tight"
-                        title={st.name}
-                      >
-                        {st.name}
-                      </Link>
-                      <p className="text-[11px] card-themed-sub font-medium truncate mt-0.5">
-                        @{st.username} {st.admissionNo ? `• ${st.admissionNo}` : ""}
-                      </p>
-                    </div>
-                  </div>
-
-                  <div className="shrink-0 pt-0.5">
-                    <CardTypeFlag type={st.status || "active"} />
-                  </div>
+                  </h2>
+                  <p className="mt-1 text-sm text-muted-foreground break-words">
+                    {[identifier, st.grade, st.status !== "active" && st.status ? st.status : null].filter(Boolean).join(" · ")}
+                  </p>
+                  <p className="mt-2 text-xs font-semibold">
+                    {hasScore && <span className="text-foreground tabular-nums">{st.performanceScore}/100 · </span>}
+                    <span className={isEx ? "text-success" : isWeak ? "text-warm" : "text-primary"}>
+                      {groupLabel}
+                    </span>
+                  </p>
                 </div>
 
-                {/* 2. Middle Row: Standing Score & Status Pill */}
-                <div className="py-2 px-3 rounded-2xl bg-secondary/40 border border-border/50 flex items-center justify-between">
-                  <span className="text-xs card-themed-sub font-bold">Standing Score</span>
-                  <div className="flex items-center gap-2">
-                    <span className="text-sm font-black text-foreground tabular-nums">
-                      {st.performanceScore || 70}/100
-                    </span>
-                    <span
-                      className={cn(
-                        "px-2 py-0.5 rounded-full text-[10px] font-extrabold",
-                        isEx
-                          ? "bg-emerald-100 text-emerald-700"
-                          : isWeak
-                          ? "bg-amber-100 text-amber-700"
-                          : "bg-secondary text-primary border border-border/60"
-                      )}
-                    >
-                      {isEx ? "Excellent" : isWeak ? "Needs Help" : "Good"}
-                    </span>
-                  </div>
-                </div>
-
-                {/* 3. Bottom Row: Dedicated Action Line with Text Colors (No Backgrounds) */}
-                <div className="pt-2 border-t border-border/60 flex items-center justify-between text-xs">
-                  {/* Left: View & Analyze Links */}
-                  <div className="flex items-center gap-3">
-                    <Link
-                      href={`/students/${st.username}`}
-                      className="font-bold text-primary hover:underline inline-flex items-center gap-1 transition-colors"
-                      title="View Student Profile"
-                    >
-                      <span>Profile</span>
-                      <ArrowRight className="size-3" />
+                <div className={teacherCardFooter}>
+                  <Link href={`/students/${st.username}`} className={teacherActionNeutral}>
+                    Profile
+                  </Link>
+                  {hasPermission("analysis.viewStudents") && (
+                    <Link href={`/analysis?studentId=${st.id}`} className={teacherActionNeutral}>
+                      Report
                     </Link>
-                    <Link
-                      href={`/analysis?studentId=${st.id}`}
-                      className="font-bold text-sky-600 hover:underline inline-flex items-center gap-1 transition-colors"
-                      title="View Student Analytics"
-                    >
-                      <span>Analysis</span>
-                      <TrendingUp className="size-3" />
-                    </Link>
-                  </div>
-
-                  {/* Right: Action Buttons with Interactive Text Colors (Blue, Amber/Yellow, Red) */}
-                  <div className="flex items-center gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => handleOpenEdit(st)}
-                      className="p-1 text-blue-600 hover:text-blue-700 transition-all hover:scale-110 active:scale-95 cursor-pointer"
-                      title="Edit Student"
-                    >
-                      <Edit className="size-4" />
+                  )}
+                  {hasPermission("students.update") && (
+                    <button type="button" onClick={() => handleOpenEdit(st)} className={teacherAction}>
+                      Edit
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => setResetStudent(st)}
-                      className="p-1 text-amber-500 hover:text-amber-600 transition-all hover:scale-110 active:scale-95 cursor-pointer"
-                      title="Reset Password"
-                    >
-                      <KeyRound className="size-4" />
+                  )}
+                  {hasPermission("students.resetPassword") && (
+                    <button type="button" onClick={() => setResetStudent(st)} className={teacherAction}>
+                      Reset password
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => setDeleteStudent(st)}
-                      className="p-1 text-rose-500 hover:text-rose-600 transition-all hover:scale-110 active:scale-95 cursor-pointer"
-                      title="Delete Student"
-                    >
-                      <Trash2 className="size-4" />
+                  )}
+                  {hasPermission("students.delete") && (
+                    <button type="button" onClick={() => setDeleteStudent(st)} className={teacherActionDelete}>
+                      Delete
                     </button>
-                  </div>
+                  )}
                 </div>
               </div>
             );
           })}
         </div>
       ) : (
-        /* Table View */
-        <div className="card-themed rounded-3xl border border-border shadow-xs overflow-hidden">
+        <div className="bg-background rounded-2xl border border-border overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs sm:text-sm">
-              <thead className="bg-secondary/60 border-b border-border/80 text-muted-foreground font-bold">
+              <thead className="bg-card border-b border-border text-muted-foreground font-semibold">
                 <tr>
-                  <th className="py-3.5 px-4">Student</th>
-                  <th className="py-3.5 px-4">Admission</th>
-                  <th className="py-3.5 px-4 text-center">Score</th>
-                  <th className="py-3.5 px-4 text-center">Standing</th>
-                  <th className="py-3.5 px-4 text-center">Status</th>
-                  <th className="py-3.5 px-4 text-right">Actions</th>
+                  <th className="py-3 px-4">Student</th>
+                  <th className="py-3 px-4">ID</th>
+                  <th className="py-3 px-4">Grade</th>
+                  <th className="py-3 px-4 text-right">Score</th>
+                  <th className="py-3 px-4">Progress</th>
+                  <th className="py-3 px-4 text-right">Actions</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-border/60">
+              <tbody className="divide-y divide-border">
                 {filtered.map((st) => {
                   const isEx = st.group === "excellent";
                   const isWeak = st.group === "weak";
+                  const hasScore = st.performanceScore !== null && st.performanceScore !== undefined;
                   return (
-                    <tr key={st.id} className="hover:bg-secondary/30 transition-colors">
-                      <td className="py-3.5 px-4">
-                        <div className="flex items-center gap-3">
-                          <div className="size-9 rounded-xl card-themed-tag font-bold text-xs flex items-center justify-center shrink-0 border border-border/60">
-                            {st.name.slice(0, 2).toUpperCase()}
-                          </div>
-                          <div className="min-w-0">
-                            <Link
-                              href={`/students/${st.username}`}
-                              className="font-extrabold text-foreground hover:text-primary transition-colors block truncate"
-                            >
-                              {st.name}
-                            </Link>
-                            <span className="text-[11px] card-themed-sub block truncate">
-                              @{st.username}
-                            </span>
-                          </div>
-                        </div>
+                    <tr key={st.id} className="hover:bg-card transition-colors">
+                      <td className="py-3 px-4">
+                        <Link
+                          href={`/students/${st.username}`}
+                          className="font-semibold text-foreground hover:text-primary hover:underline block break-words"
+                        >
+                          {st.name}
+                        </Link>
+                        <span className="text-xs text-muted-foreground">@{st.username}</span>
                       </td>
-                      <td className="py-3.5 px-4 font-medium text-foreground">
+                      <td className="py-3 px-4 font-mono text-xs text-muted-foreground">
                         {st.admissionNo || "—"}
                       </td>
-                      <td className="py-3.5 px-4 text-center font-bold">
-                        <span className="text-foreground tabular-nums">
-                          {st.performanceScore || 70}/100
+                      <td className="py-3 px-4 text-muted-foreground">
+                        {st.grade || "—"}
+                      </td>
+                      <td className="py-3 px-4 text-right font-semibold tabular-nums">
+                        {hasScore ? `${st.performanceScore}/100` : "—"}
+                      </td>
+                      <td className="py-3 px-4">
+                        <span className={cn("text-xs font-semibold", isEx ? "text-success" : isWeak ? "text-warm" : "text-primary")}>
+                          {isEx ? "Doing well" : isWeak ? "Needs help" : "Good"}
                         </span>
                       </td>
-                      <td className="py-3.5 px-4 text-center">
-                        <span
-                          className={cn(
-                            "px-2.5 py-0.5 rounded-full text-[10px] font-extrabold",
-                            isEx
-                              ? "bg-emerald-100 text-emerald-700"
-                              : isWeak
-                              ? "bg-amber-100 text-amber-700"
-                              : "bg-secondary text-primary border border-border/60"
+                      <td className="py-3 px-4 text-right">
+                        <div className="inline-flex flex-wrap items-center justify-end gap-3">
+                          <Link href={`/students/${st.username}`} className={teacherActionNeutral}>Profile</Link>
+                          {hasPermission("analysis.viewStudents") && (
+                            <Link href={`/analysis?studentId=${st.id}`} className={teacherActionNeutral}>Report</Link>
                           )}
-                        >
-                          {isEx ? "Excellent" : isWeak ? "Needs Help" : "Good"}
-                        </span>
-                      </td>
-                      <td className="py-3.5 px-4 text-center">
-                        <CardTypeFlag type={st.status || "active"} />
-                      </td>
-                      <td className="py-3.5 px-4 text-right">
-                        <div className="inline-flex items-center gap-2">
-                          <Link
-                            href={`/students/${st.username}`}
-                            className="text-primary font-bold hover:underline text-xs"
-                            title="Profile"
-                          >
-                            Profile
-                          </Link>
-                          <Link
-                            href={`/analysis?studentId=${st.id}`}
-                            className="text-sky-600 font-bold hover:underline text-xs"
-                            title="Analysis"
-                          >
-                            Analysis
-                          </Link>
-                          <button
-                            type="button"
-                            onClick={() => handleOpenEdit(st)}
-                            className="p-1 text-blue-600 hover:text-blue-700 transition-colors"
-                            title="Edit Student"
-                          >
-                            <Edit className="size-4" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setResetStudent(st)}
-                            className="p-1 text-amber-500 hover:text-amber-600 transition-colors"
-                            title="Reset Password"
-                          >
-                            <KeyRound className="size-4" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setDeleteStudent(st)}
-                            className="p-1 text-rose-500 hover:text-rose-600 transition-colors"
-                            title="Delete Student"
-                          >
-                            <Trash2 className="size-4" />
-                          </button>
+                          {hasPermission("students.update") && (
+                            <button type="button" onClick={() => handleOpenEdit(st)} className={teacherAction}>Edit</button>
+                          )}
+                          {hasPermission("students.resetPassword") && (
+                            <button type="button" onClick={() => setResetStudent(st)} className={teacherAction}>Reset password</button>
+                          )}
+                          {hasPermission("students.delete") && (
+                            <button type="button" onClick={() => setDeleteStudent(st)} className={teacherActionDelete}>Delete</button>
+                          )}
                         </div>
                       </td>
                     </tr>
@@ -820,7 +580,7 @@ export function TeacherStudentsView() {
       }}>
         <DialogContent className="sm:max-w-lg rounded-3xl p-6">
           <DialogHeader>
-            <DialogTitle className="text-xl font-black text-foreground">Register New Student</DialogTitle>
+            <DialogTitle className="text-xl font-black text-foreground">Add student</DialogTitle>
           </DialogHeader>
           <form onSubmit={registerForm.handleSubmit((values) => createMutation.mutate(values), () => toast.error("Please fill in all required fields correctly"))} className="space-y-3.5 py-2">
             <div className="grid grid-cols-2 gap-3">
@@ -883,9 +643,7 @@ export function TeacherStudentsView() {
 
             {/* Class Assignment Dropdown */}
             <div>
-              <FormLabel label="Enroll into Class" optional>
-                <GraduationCap className="size-3.5 text-primary" />
-              </FormLabel>
+              <FormLabel label="Enroll into Class" optional />
               <select
                 {...registerForm.register("classId")}
                 className="w-full h-9 px-3 rounded-xl bg-secondary/50 border border-border text-xs focus:outline-none focus:ring-1 focus:ring-primary text-foreground"
@@ -957,16 +715,17 @@ export function TeacherStudentsView() {
               </div>
             </div>
 
-            <DialogFooter className="gap-2 sm:gap-0 pt-2">
-              <Button type="button" variant="ghost" onClick={() => setCreateOpen(false)} className="rounded-full text-xs">
+            <DialogFooter className="gap-2 pt-2">
+              <Button type="button" variant="outline" onClick={() => setCreateOpen(false)} className="rounded-full text-xs">
                 Cancel
               </Button>
               <Button
                 type="submit"
+                variant="success"
                 disabled={createMutation.isPending}
-                className="rounded-full bg-primary text-primary-foreground font-bold text-xs"
+                className="rounded-full font-semibold text-xs"
               >
-                {createMutation.isPending ? "Registering..." : "Register Student"}
+                {createMutation.isPending ? "Adding…" : "Add student"}
               </Button>
             </DialogFooter>
           </form>
@@ -982,7 +741,7 @@ export function TeacherStudentsView() {
       }}>
         <DialogContent className="sm:max-w-md rounded-3xl p-6">
           <DialogHeader>
-            <DialogTitle className="text-lg font-black text-foreground">Edit Student Information</DialogTitle>
+            <DialogTitle>Edit student</DialogTitle>
           </DialogHeader>
           <form
             onSubmit={editForm.handleSubmit(
@@ -1160,7 +919,7 @@ export function TeacherStudentsView() {
                 onClick={handleCopy}
                 className="rounded-full gap-1.5 text-xs text-primary font-bold hover:bg-primary/10"
               >
-                {copied ? <Check className="size-3.5 text-emerald-600" /> : <Copy className="size-3.5" />}
+                {copied ? <Check className="size-3.5 text-success" /> : <Copy className="size-3.5" />}
                 <span>{copied ? "Copied" : "Copy"}</span>
               </Button>
             </div>

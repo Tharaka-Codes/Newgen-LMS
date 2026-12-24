@@ -27,7 +27,7 @@ interface DataTableProps<TData, TValue> {
   pageCount?: number;
   currentPage?: number;
   onPageChange?: (page: number) => void;
-  // Optional card renderer for mobile views
+  mobileStacked?: boolean;
   mobileCardRender?: (row: TData) => React.ReactNode;
 }
 
@@ -40,6 +40,7 @@ export function DataTable<TData, TValue>({
   currentPage = 1,
   onPageChange,
   mobileCardRender,
+  mobileStacked = false,
 }: DataTableProps<TData, TValue>) {
   const table = useReactTable({
     data,
@@ -48,6 +49,8 @@ export function DataTable<TData, TValue>({
     manualPagination: true,
     pageCount,
   });
+
+  const showMobileCards = !!mobileCardRender || mobileStacked;
 
   if (loading) {
     return (
@@ -62,7 +65,7 @@ export function DataTable<TData, TValue>({
   return (
     <div className="space-y-4">
       {/* Desktop & Tablet Table View */}
-      <div className={mobileCardRender ? "hidden md:block" : "block"}>
+      <div className={showMobileCards ? "hidden md:block" : "block"}>
         <Table>
           <TableHeader>
             {table.getHeaderGroups().map((headerGroup) => (
@@ -108,30 +111,34 @@ export function DataTable<TData, TValue>({
         </Table>
       </div>
 
-      {/* Mobile Stacked Card View */}
-      {mobileCardRender && (
-        <div className="grid grid-cols-1 gap-4 md:hidden">
-          {data.length ? (
-            data.map((item, index) => (
-              <div
-                key={index}
-                className="rounded-3xl border border-border bg-card p-6 shadow-sm"
-              >
-                {mobileCardRender(item)}
-              </div>
-            ))
-          ) : (
-            <div className="rounded-3xl border border-dashed border-border bg-card/60 p-8 text-center text-muted-foreground">
-              {emptyMessage}
+      {showMobileCards && (
+        <div className="grid gap-2.5 md:hidden">
+          {table.getRowModel().rows.length ? table.getRowModel().rows.map((row) => (
+            <div key={row.id} className="min-w-0 rounded-xl border bg-background p-3.5">
+              {mobileCardRender ? mobileCardRender(row.original) : (
+                <dl className="space-y-2.5">
+                  {row.getVisibleCells().map((cell) => {
+                    const heading = cell.column.columnDef.header;
+                    return (
+                      <div key={cell.id} className="min-w-0 text-sm break-words">
+                        {typeof heading === "string" && heading && <dt className="mb-0.5 text-xs text-muted-foreground">{heading}</dt>}
+                        <dd className="min-w-0">{flexRender(cell.column.columnDef.cell, cell.getContext())}</dd>
+                      </div>
+                    );
+                  })}
+                </dl>
+              )}
             </div>
+          )) : (
+            <p className="rounded-xl border border-dashed bg-card p-4 text-sm text-muted-foreground">{emptyMessage}</p>
           )}
         </div>
       )}
 
       {/* Pagination Controls */}
       {pageCount > 1 && onPageChange && (
-        <div className="flex items-center justify-between px-2 pt-2">
-          <p className="text-base text-muted-foreground font-medium">
+        <div className="flex flex-wrap items-center justify-between gap-2 px-2 pt-2">
+          <p className="text-sm text-muted-foreground font-medium">
             Page <span className="text-foreground">{currentPage}</span> of{" "}
             <span className="text-foreground">{pageCount}</span>
           </p>

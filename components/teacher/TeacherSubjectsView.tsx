@@ -1,36 +1,31 @@
 "use client";
 
 import * as React from "react";
-import Image from "next/image";
-import Link from "next/link";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/hooks/useAuth";
-import { useForm, type Resolver } from "react-hook-form";
+import { useForm, useWatch, type Resolver } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { ApiFieldError, applyApiFieldErrors } from "@/lib/api-error";
 import { z } from "zod";
 import { FormLabel, FormError, inputErrorClass } from "@/components/ui/form-field";
-import {
-  BookMarked,
-  BookOpen,
-  Sparkles,
-  Search,
-  Plus,
-  Pencil,
-  Trash2,
-  AlertCircle,
-  ExternalLink,
-  Layers,
-  GraduationCap,
-  LayoutGrid,
-  Table2,
-} from "lucide-react";
+import { Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Skeleton } from "@/components/ui/skeleton";
 import { DataLoader } from "@/components/ui/data-loader";
-import { CardThemeBar } from "./CardThemeBar";
-import { CardTypeFlag } from "./CardTypeFlag";
+import {
+  TeacherHeading,
+  TeacherPagination,
+  TeacherSearch,
+  TeacherStatus,
+  TeacherViewSwitch,
+  formatGradeRange,
+  teacherAction,
+  teacherActionDelete,
+  teacherCard,
+  teacherCardFooter,
+  teacherField,
+  teacherSuccess,
+} from "./TeacherUI";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { toast } from "sonner";
@@ -67,8 +62,8 @@ const editSubjectSchema = z.object({
 type EditSubjectFormData = z.infer<typeof editSubjectSchema>;
 
 export function TeacherSubjectsView() {
+  const { hasPermission } = useAuth();
   const queryClient = useQueryClient();
-  const { user } = useAuth();
 
   const [search, setSearch] = React.useState("");
   const [debouncedSearch, setDebouncedSearch] = React.useState("");
@@ -194,299 +189,128 @@ export function TeacherSubjectsView() {
     });
   };
 
-  const activeCount = subjects.filter((s) => s.status === "active").length;
+
+  const addGrades = useWatch({ control: addForm.control, name: "grades" });
+  const editGrades = useWatch({ control: editForm.control, name: "grades" });
 
   return (
     <div className="space-y-6 sm:space-y-8 animate-in fade-in duration-300">
-      {/* 1. TOP HEADER: Solid Blue Banner (2/3) + 2x2 Stats Cards (1/3) */}
-      <section className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
-        <div className="lg:col-span-8 rounded-3xl p-6 sm:p-8 md:p-9 bg-[#184880] text-white relative overflow-hidden shadow-[0_4px_20px_-4px_rgba(24,72,128,0.12)] min-h-[220px] flex flex-col justify-between">
-          <div className="relative z-10 max-w-sm sm:max-w-md space-y-3">
-            <h2 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-white leading-tight">
-              Curriculum Subjects
-            </h2>
-            <p className="text-xs sm:text-sm text-white/80 font-medium leading-relaxed">
-              Manage academic subjects and curriculum courses taught in your classes. Configure subject codes and syllabus descriptions.
-            </p>
-            <div className="pt-2">
-              <button
-                type="button"
-                onClick={() => {
-                  addForm.reset();
-                  setCreateOpen(true);
-                }}
-                className="inline-flex items-center gap-2 px-6 py-2.5 rounded-full bg-white text-primary hover:bg-white/95 font-bold text-xs sm:text-sm shadow-md transition-all hover:scale-[1.02] active:scale-95"
-              >
-                <Plus className="size-4" />
-                <span>Add a Subject</span>
-              </button>
-            </div>
-          </div>
-
-          {/* Large Right Illustration */}
-          <div className="pointer-events-none absolute right-2 sm:right-4 md:right-6 top-0 bottom-0 w-48 sm:w-64 md:w-80 lg:w-96 xl:w-[420px] z-10 flex items-center justify-end py-2 sm:py-3">
-            <div className="relative w-full h-full max-h-[260px]">
-              <Image
-                src="/images/teacher-subject-bg.webp"
-                alt="Subjects Illustration"
-                fill
-                priority
-                className="object-contain object-right drop-shadow-xl"
-              />
-            </div>
-          </div>
+      <TeacherHeading title="Subjects" action={hasPermission("subjects.create") && (
+        <button type="button" className={teacherSuccess} onClick={() => { addForm.reset(); setCreateOpen(true); }}>
+          <Plus aria-hidden="true" className="size-4" /> Add subject
+        </button>
+      )} />
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap flex-1 items-center gap-3">
+          <TeacherSearch label="Find a subject" value={search} onChange={setSearch} />
+          <select aria-label="Status" value={statusFilter} className={`${teacherField} sm:w-auto`} onChange={(event) => { setStatusFilter(event.target.value); setPage(1); }}>
+            <option value="">All statuses</option>
+            <option value="active">Active</option>
+            <option value="archived">Archived</option>
+          </select>
         </div>
-
-        {/* Search Bar + Theme Swatches + 4 Stats Cards */}
-        <div className="lg:col-span-4 flex flex-col justify-between gap-2.5">
-          {/* Search bar on top */}
-          <div className="relative w-full">
-            <Search className="size-4 text-muted-foreground absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-            <input
-              type="text"
-              placeholder="Search subjects by name or code..."
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              className="w-full h-10 pl-10 pr-4 rounded-full bg-card border border-border text-xs sm:text-sm placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/20 shadow-xs"
-            />
-          </div>
-
-          {/* Quick Apple-style Color Palette Bar */}
-          <CardThemeBar />
-
-          {/* 4 Stats Cards */}
-          <div className="grid grid-cols-2 gap-2.5">
-            <div className="bg-card border border-border rounded-2xl p-3 sm:p-3.5 shadow-xs flex items-center gap-2.5">
-              <div className="size-9 sm:size-10 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0">
-                <BookMarked className="size-4 sm:size-5" />
-              </div>
-              <div className="min-w-0">
-                <p className="text-lg sm:text-xl font-black text-foreground tabular-nums leading-tight">
-                  {meta.total}
-                </p>
-                <p className="text-[10px] sm:text-[11px] font-semibold text-muted-foreground truncate">
-                  Total Subjects
-                </p>
-              </div>
-            </div>
-
-            <div className="bg-card border border-border rounded-2xl p-3 sm:p-3.5 shadow-xs flex items-center gap-2.5">
-              <div className="size-9 sm:size-10 rounded-xl bg-emerald-500/10 text-emerald-600 flex items-center justify-center shrink-0">
-                <Layers className="size-4 sm:size-5" />
-              </div>
-              <div className="min-w-0">
-                <p className="text-lg sm:text-xl font-black text-foreground tabular-nums leading-tight">
-                  {activeCount}
-                </p>
-                <p className="text-[10px] sm:text-[11px] font-semibold text-muted-foreground truncate">
-                  Active Subjects
-                </p>
-              </div>
-            </div>
-
-            <div className="bg-card border border-border rounded-2xl p-3 sm:p-3.5 shadow-xs flex items-center gap-2.5">
-              <div className="size-9 sm:size-10 rounded-xl bg-amber-500/10 text-amber-600 flex items-center justify-center shrink-0">
-                <GraduationCap className="size-4 sm:size-5" />
-              </div>
-              <div className="min-w-0">
-                <p className="text-lg sm:text-xl font-black text-foreground tabular-nums leading-tight">
-                  Standard
-                </p>
-                <p className="text-[10px] sm:text-[11px] font-semibold text-muted-foreground truncate">
-                  National Syllabus
-                </p>
-              </div>
-            </div>
-
-            <div className="bg-card border border-border rounded-2xl p-3 sm:p-3.5 shadow-xs flex items-center gap-2.5">
-              <div className="size-9 sm:size-10 rounded-xl bg-purple-500/10 text-purple-600 flex items-center justify-center shrink-0">
-                <Sparkles className="size-4 sm:size-5" />
-              </div>
-              <div className="min-w-0">
-                <p className="text-lg sm:text-xl font-black text-foreground tabular-nums leading-tight">
-                  100%
-                </p>
-                <p className="text-[10px] sm:text-[11px] font-semibold text-muted-foreground truncate">
-                  Coverage
-                </p>
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
+        <TeacherViewSwitch value={viewMode} onChange={setViewMode} />
+      </div>
 
       {/* 2. Subjects Catalog (Cards / Table) */}
       <section className="space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-1">
-          <div>
-            <h3 className="font-extrabold text-base text-foreground">Subject Catalog</h3>
-            <p className="text-xs text-muted-foreground mt-0.5">All curriculum subjects registered in the institution.</p>
-          </div>
-
-          <div className="flex items-center gap-3">
-            <span className="text-xs font-bold text-muted-foreground px-3 py-1 bg-secondary rounded-full hidden sm:inline-block">
-              {meta.total} Registered
-            </span>
-
-            {/* View Mode Toggle: Cards (Default) vs Table */}
-            <div className="flex items-center bg-secondary/80 border border-border rounded-full p-1 shadow-2xs">
-              <button
-                type="button"
-                onClick={() => setViewMode("cards")}
-                className={cn(
-                  "inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold transition-all cursor-pointer",
-                  viewMode === "cards"
-                    ? "bg-white text-primary shadow-xs"
-                    : "text-muted-foreground hover:text-foreground"
-                )}
-              >
-                <LayoutGrid className="size-3.5" />
-                <span>Cards</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setViewMode("table")}
-                className={cn(
-                  "inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold transition-all cursor-pointer",
-                  viewMode === "table"
-                    ? "bg-white text-primary shadow-xs"
-                    : "text-muted-foreground hover:text-foreground"
-                )}
-              >
-                <Table2 className="size-3.5" />
-                <span>Table</span>
-              </button>
-            </div>
-          </div>
-        </div>
-
         {isLoading ? (
-          <DataLoader text="Loading subjects..." minHeight="min-h-[200px]" />
+          <DataLoader text="Loading subjects…" minHeight="min-h-[200px]" />
         ) : subjects.length === 0 ? (
-          <div className="rounded-3xl border border-dashed border-border bg-card p-12 text-center space-y-3">
-            <BookMarked className="size-10 mx-auto opacity-30 text-primary" />
-            <p className="text-sm font-bold text-foreground">No subjects found</p>
-            <p className="text-xs text-muted-foreground">Create a new subject to link with your classes.</p>
-          </div>
+          <TeacherStatus>{search || statusFilter ? "No subjects match your filter." : "No subjects yet."}</TeacherStatus>
         ) : viewMode === "cards" ? (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5 animate-in fade-in duration-300">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
             {subjects.map((sub) => (
-              <div
-                key={sub.id}
-                className="card-themed rounded-3xl p-5 shadow-[0_4px_20px_-4px_rgba(24,72,128,0.06)] hover:shadow-md transition-all flex flex-col justify-between space-y-3.5 group border relative"
-              >
-                {/* 1. Header: Code Tag + Status Badge */}
-                <div className="flex items-start justify-between gap-2">
-                  <span className="card-themed-tag px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider border border-border/80">
-                    {sub.code}
-                  </span>
-                  <CardTypeFlag type={sub.status} />
-                </div>
-
-                {/* 2. Title & Description */}
-                <div className="space-y-1.5">
-                  <h4 className="text-base font-extrabold text-foreground group-hover:text-primary transition-colors leading-tight">
+              <div key={sub.id} className={teacherCard}>
+                <div className="space-y-1">
+                  <h2 className="text-base font-bold text-foreground break-words">
                     {sub.name}
-                  </h4>
-                  <p className="text-xs card-themed-sub line-clamp-2 leading-relaxed">
-                    {sub.description || "Curriculum subject registered for student classes."}
+                  </h2>
+                  <p className="text-sm text-muted-foreground break-words">
+                    {[
+                      sub.code,
+                      formatGradeRange(sub.grades),
+                      sub.status !== "active" ? sub.status : null,
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
                   </p>
-                  <div className="flex flex-wrap items-center gap-1.5 pt-1">
-                    <span className="text-[10px] font-bold card-themed-sub">Grades:</span>
-                    {(sub.grades && sub.grades.length > 0 ? sub.grades : [6, 7, 8, 9, 10, 11]).map((g) => (
-                      <span key={g} className="px-1.5 py-0.5 rounded-md card-themed-tag font-bold text-[10px]">
-                        Grade {g}
-                      </span>
-                    ))}
-                  </div>
                 </div>
 
-                {/* 3. Dedicated Bottom Line (Text Colors, No Background Box) */}
-                <div className="pt-2 border-t border-border/60 flex items-center justify-between text-xs">
-                  <span className="text-[11px] card-themed-sub font-medium">
-                    Added {new Date(sub.createdAt).toLocaleDateString()}
-                  </span>
-
-                  <div className="flex items-center gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => handleOpenEdit(sub)}
-                      className="p-1 text-blue-600 hover:text-blue-700 transition-all hover:scale-110 active:scale-95 cursor-pointer"
-                      title="Edit Subject"
-                    >
-                      <Pencil className="size-4" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setDeleteSubject(sub)}
-                      className="p-1 text-rose-500 hover:text-rose-600 transition-all hover:scale-110 active:scale-95 cursor-pointer"
-                      title="Delete Subject"
-                    >
-                      <Trash2 className="size-4" />
-                    </button>
+                {(hasPermission("subjects.update") || hasPermission("subjects.delete")) && (
+                  <div className={teacherCardFooter}>
+                    {hasPermission("subjects.update") && (
+                      <button
+                        type="button"
+                        onClick={() => handleOpenEdit(sub)}
+                        className={teacherAction}
+                      >
+                        Edit
+                      </button>
+                    )}
+                    {hasPermission("subjects.delete") && (
+                      <button
+                        type="button"
+                        onClick={() => setDeleteSubject(sub)}
+                        className={teacherActionDelete}
+                      >
+                        Delete
+                      </button>
+                    )}
                   </div>
-                </div>
+                )}
               </div>
             ))}
           </div>
         ) : (
           /* Table View */
-          <div className="card-themed rounded-3xl border border-border shadow-xs overflow-hidden">
+          <div className="bg-background rounded-2xl border border-border overflow-hidden">
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs sm:text-sm">
-                <thead className="bg-secondary/60 border-b border-border/80 text-muted-foreground font-bold">
+                <thead className="bg-card border-b border-border text-muted-foreground font-semibold">
                   <tr>
-                    <th className="py-3.5 px-4">Subject Name</th>
-                    <th className="py-3.5 px-4">Code</th>
-                    <th className="py-3.5 px-4">Grades</th>
-                    <th className="py-3.5 px-4 text-center">Status</th>
-                    <th className="py-3.5 px-4 text-right">Actions</th>
+                    <th className="py-3 px-4">Subject</th>
+                    <th className="py-3 px-4">Code</th>
+                    <th className="py-3 px-4">Grades</th>
+                    <th className="py-3 px-4">Status</th>
+                    <th className="py-3 px-4 text-right">Actions</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-border/60">
+                <tbody className="divide-y divide-border">
                   {subjects.map((sub) => (
-                    <tr key={sub.id} className="hover:bg-secondary/30 transition-colors">
-                      <td className="py-3.5 px-4">
-                        <span className="font-extrabold text-foreground block">
-                          {sub.name}
-                        </span>
-                        <span className="text-[11px] card-themed-sub line-clamp-1">
-                          {sub.description || "No description"}
-                        </span>
+                    <tr key={sub.id} className="hover:bg-card transition-colors">
+                      <td className="py-3 px-4 font-semibold text-foreground break-words">
+                        {sub.name}
                       </td>
-                      <td className="py-3.5 px-4 font-mono font-bold text-foreground">
+                      <td className="py-3 px-4 font-mono text-foreground">
                         {sub.code}
                       </td>
-                      <td className="py-3.5 px-4">
-                        <div className="flex flex-wrap gap-1">
-                          {(sub.grades && sub.grades.length > 0 ? sub.grades : [6, 7, 8, 9, 10, 11]).map((g) => (
-                            <span key={g} className="px-1.5 py-0.2 rounded text-[10px] card-themed-tag font-bold">
-                              G{g}
-                            </span>
-                          ))}
-                        </div>
+                      <td className="py-3 px-4 text-muted-foreground">
+                        {formatGradeRange(sub.grades)}
                       </td>
-                      <td className="py-3.5 px-4 text-center">
-                        <CardTypeFlag type={sub.status} />
+                      <td className="py-3 px-4 capitalize text-muted-foreground">
+                        {sub.status}
                       </td>
-                      <td className="py-3.5 px-4 text-right">
-                        <div className="inline-flex items-center gap-2">
-                          <button
-                            type="button"
-                            onClick={() => handleOpenEdit(sub)}
-                            className="p-1 text-blue-600 hover:text-blue-700 transition-colors"
-                            title="Edit"
-                          >
-                            <Pencil className="size-4" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setDeleteSubject(sub)}
-                            className="p-1 text-rose-500 hover:text-rose-600 transition-colors"
-                            title="Delete"
-                          >
-                            <Trash2 className="size-4" />
-                          </button>
+                      <td className="py-3 px-4 text-right">
+                        <div className="inline-flex flex-wrap items-center justify-end gap-3">
+                          {hasPermission("subjects.update") && (
+                            <button
+                              type="button"
+                              onClick={() => handleOpenEdit(sub)}
+                              className={teacherAction}
+                            >
+                              Edit
+                            </button>
+                          )}
+                          {hasPermission("subjects.delete") && (
+                            <button
+                              type="button"
+                              onClick={() => setDeleteSubject(sub)}
+                              className={teacherActionDelete}
+                            >
+                              Delete
+                            </button>
+                          )}
                         </div>
                       </td>
                     </tr>
@@ -496,13 +320,14 @@ export function TeacherSubjectsView() {
             </div>
           </div>
         )}
+        <TeacherPagination page={page} totalPages={meta.totalPages} onPageChange={setPage} />
       </section>
 
       {/* Create Subject Dialog */}
       <Dialog open={createOpen} onOpenChange={(open) => { setCreateOpen(open); if (!open) addForm.reset(); }}>
         <DialogContent className="sm:max-w-md rounded-3xl p-6">
           <DialogHeader>
-            <DialogTitle className="text-lg font-black text-foreground">Add New Subject</DialogTitle>
+            <DialogTitle>Add subject</DialogTitle>
           </DialogHeader>
           <form onSubmit={addForm.handleSubmit((data) => createMutation.mutate(data))} className="space-y-4 py-2 text-xs">
             <div className="space-y-1">
@@ -529,7 +354,7 @@ export function TeacherSubjectsView() {
               <FormLabel label="Applicable Grades (Grades 06 - 12)" required />
               <div className="flex flex-wrap gap-1.5 pt-1">
                 {[6, 7, 8, 9, 10, 11, 12].map((g) => {
-                  const currentGrades = addForm.watch("grades") || [];
+                  const currentGrades = addGrades || [];
                   const isSelected = currentGrades.includes(g);
                   return (
                     <button
@@ -544,7 +369,7 @@ export function TeacherSubjectsView() {
                       className={cn(
                         "px-3 py-1 rounded-full text-xs font-bold transition-all",
                         isSelected
-                          ? "bg-primary text-white shadow-xs"
+                          ? "bg-primary text-primary-foreground shadow-xs"
                           : "bg-secondary text-muted-foreground hover:bg-secondary/80 border border-border/60"
                       )}
                     >
@@ -567,16 +392,17 @@ export function TeacherSubjectsView() {
               <FormError message={addForm.formState.errors.description?.message} />
             </div>
 
-            <DialogFooter className="gap-2 sm:gap-0 pt-2">
-              <Button type="button" variant="ghost" onClick={() => setCreateOpen(false)} className="rounded-full text-xs">
+            <DialogFooter className="gap-2 pt-2">
+              <Button type="button" variant="outline" onClick={() => setCreateOpen(false)} className="rounded-full text-xs">
                 Cancel
               </Button>
               <Button
                 type="submit"
+                variant="success"
                 disabled={createMutation.isPending}
-                className="rounded-full bg-primary text-primary-foreground font-bold text-xs"
+                className="rounded-full font-semibold text-xs"
               >
-                {createMutation.isPending ? "Creating..." : "Create Subject"}
+                {createMutation.isPending ? "Adding…" : "Add subject"}
               </Button>
             </DialogFooter>
           </form>
@@ -587,7 +413,7 @@ export function TeacherSubjectsView() {
       <Dialog open={!!editSubject} onOpenChange={(open) => !open && setEditSubject(null)}>
         <DialogContent className="sm:max-w-md rounded-3xl p-6">
           <DialogHeader>
-            <DialogTitle className="text-lg font-black text-foreground">Edit Subject</DialogTitle>
+            <DialogTitle>Edit subject</DialogTitle>
           </DialogHeader>
           <form
             onSubmit={editForm.handleSubmit((data) => {
@@ -621,7 +447,7 @@ export function TeacherSubjectsView() {
               <FormLabel label="Applicable Grades (Grades 06 - 12)" required />
               <div className="flex flex-wrap gap-1.5 pt-1">
                 {[6, 7, 8, 9, 10, 11, 12].map((g) => {
-                  const currentGrades = editForm.watch("grades") || [];
+                  const currentGrades = editGrades || [];
                   const isSelected = currentGrades.includes(g);
                   return (
                     <button
@@ -636,7 +462,7 @@ export function TeacherSubjectsView() {
                       className={cn(
                         "px-3 py-1 rounded-full text-xs font-bold transition-all",
                         isSelected
-                          ? "bg-primary text-white shadow-xs"
+                          ? "bg-primary text-primary-foreground shadow-xs"
                           : "bg-secondary text-muted-foreground hover:bg-secondary/80 border border-border/60"
                       )}
                     >
@@ -679,9 +505,9 @@ export function TeacherSubjectsView() {
       <ConfirmDialog
         open={!!deleteSubject}
         onOpenChange={(open) => { if (!open) setDeleteSubject(null); }}
-        title="Delete Subject"
-        description={`Are you sure you want to delete ${deleteSubject?.name}? Note: deletion will be blocked if any active classes or assessments reference this subject.`}
-        confirmLabel="Delete Subject"
+        title="Delete subject?"
+        description={`Delete ${deleteSubject?.name || "this subject"}? Subjects linked to active classes or tests cannot be deleted.`}
+        confirmLabel="Delete subject"
         isDestructive={true}
         onConfirm={() => {
           if (deleteSubject) deleteMutation.mutate(deleteSubject.id);

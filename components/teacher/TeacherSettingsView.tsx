@@ -1,33 +1,19 @@
 "use client";
 
 import * as React from "react";
-import Image from "next/image";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/hooks/useAuth";
+import { CHRISTMAS_FEATURE_ACTIVE, useChristmasSnow } from "@/components/shared/christmas-animation";
 import { useForm, type Resolver } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { ApiFieldError, applyApiFieldErrors } from "@/lib/api-error";
 import { z } from "zod";
 import { FormLabel, FormError, inputErrorClass } from "@/components/ui/form-field";
-import {
-  Settings,
-  ShieldCheck,
-  User,
-  KeyRound,
-  Laptop,
-  Smartphone,
-  LogOut,
-  Sparkles,
-  CheckCircle2,
-  Phone,
-  Mail,
-  GraduationCap,
-} from "lucide-react";
-import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { toast } from "sonner";
-import { DataLoader } from "@/components/ui/data-loader";
+
+import { TeacherHeading, TeacherStatus, teacherPanel } from "./TeacherUI";
 
 interface ActiveSession {
   id: string;
@@ -60,6 +46,7 @@ type PasswordFormData = z.infer<typeof passwordSchema>;
 export function TeacherSettingsView() {
   const queryClient = useQueryClient();
   const { user, refetchUser } = useAuth();
+  const snow = useChristmasSnow(false);
 
   // Profile Form
   const profileForm = useForm<ProfileFormData>({
@@ -94,7 +81,7 @@ export function TeacherSettingsView() {
   });
 
   // Fetch active sessions
-  const { data: sessionData, isLoading: sessionsLoading } = useQuery({
+  const { data: sessionData, isLoading: sessionsLoading, isError: sessionsError, refetch: refetchSessions } = useQuery({
     queryKey: ["active-sessions"],
     queryFn: async () => {
       const res = await fetch("/api/v1/account/sessions");
@@ -129,7 +116,7 @@ export function TeacherSettingsView() {
     },
     onSuccess: async () => {
       await refetchUser();
-      toast.success("Teacher profile updated successfully!");
+      toast.success("Profile updated.");
     },
     onError: (err: ApiFieldError) => {
       applyApiFieldErrors(err, profileForm.setError);
@@ -161,74 +148,31 @@ export function TeacherSettingsView() {
     },
   });
 
-  // Revoke session mutation
-  const revokeSessionMutation = useMutation({
-    mutationFn: async (sessionId: string) => {
-      const res = await fetch("/api/v1/security/revoke-session", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ sessionId }),
-      });
-      const json = await res.json();
-      if (!res.ok) throw new Error(json.error?.message || "Failed to revoke session");
-      return json.data;
+  const signOutOtherDevices = useMutation({
+    mutationFn: async () => {
+      const response = await fetch("/api/v1/account/sessions", { method: "POST" });
+      if (!response.ok) throw new Error("Couldn’t sign out other devices.");
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["active-sessions"] });
-      toast.success("Session revoked successfully");
+      toast.success("Signed out of other devices.");
     },
-    onError: (err: Error) => toast.error(err.message),
+    onError: (error: Error) => toast.error(error.message),
   });
 
-  const initials = user?.name
-    ? user.name
-        .split(" ")
-        .map((n) => n[0])
-        .slice(0, 2)
-        .join("")
-        .toUpperCase()
-    : "TE";
-
   return (
-    <div className="space-y-6 sm:space-y-8 animate-in fade-in duration-300 max-w-5xl mx-auto">
-      {/* 1. Solid Blue Header Banner with Teacher Profile Avatar */}
-      <section className="rounded-3xl p-6 sm:p-8 bg-[#184880] text-white relative overflow-hidden shadow-[0_4px_20px_-4px_rgba(24,72,128,0.12)] min-h-[190px] flex flex-col sm:flex-row items-center justify-between gap-6">
-        <div className="flex items-center gap-5 z-10 text-center sm:text-left">
-          <div className="size-20 sm:size-24 rounded-full bg-white text-primary font-black text-2xl sm:text-3xl flex items-center justify-center shadow-lg ring-4 ring-white/20 shrink-0">
-            {initials}
-          </div>
-          <div className="space-y-1">
-            <h2 className="text-2xl sm:text-3xl font-extrabold text-white">
-              {user?.name || "Teacher Profile"}
-            </h2>
-            <p className="text-xs sm:text-sm text-white/80 font-medium">
-              {user?.email} • {user?.username}
-            </p>
-            <p className="text-[11px] text-white/70 max-w-md pt-1">
-              Manage your personal credentials, contact info, and active login sessions to keep your teaching workspace secure.
-            </p>
-          </div>
-        </div>
-
-        <div className="z-10 shrink-0">
-          <span className="px-4 py-2 rounded-full bg-white/15 text-xs font-bold backdrop-blur-xs text-white border border-white/20">
-            Term 2026/27 Active
-          </span>
-        </div>
+    <div className="space-y-6 max-w-4xl">
+      <TeacherHeading title="My profile" />
+      <section className={teacherPanel}>
+        <h2 className="text-lg font-bold break-words">{user?.name}</h2>
+        <p className="mt-0.5 text-sm break-words text-muted-foreground">{[user?.username ? `@${user.username}` : null, user?.email].filter(Boolean).join(" · ")}</p>
       </section>
 
-      {/* 2. Personal Information Card */}
-      <div className="bg-card border border-border rounded-3xl p-6 sm:p-8 shadow-[0_4px_20px_-4px_rgba(24,72,128,0.06)] space-y-6">
-        <div className="flex items-center gap-2.5 pb-3 border-b border-border/60">
-          <User className="size-5 text-primary" />
-          <div>
-            <h3 className="font-extrabold text-base text-foreground">
-              Account Details
-            </h3>
-            <p className="text-xs text-muted-foreground mt-0.5">
-              Update your personal display name and contact numbers.
-            </p>
-          </div>
+      {/* Personal Information Card */}
+      <div className="bg-background border rounded-2xl p-4 sm:p-6 space-y-5">
+        <div className="pb-3 border-b border-border">
+          <h3 className="font-bold text-base text-foreground">Account details</h3>
+          <p className="text-xs text-muted-foreground mt-0.5">Update your display name and contact details.</p>
         </div>
 
         <form onSubmit={profileForm.handleSubmit((data) => updateProfileMutation.mutate(data))} className="space-y-4">
@@ -277,28 +221,21 @@ export function TeacherSettingsView() {
               disabled={updateProfileMutation.isPending}
               className="rounded-full h-11 px-6 font-bold"
             >
-              {updateProfileMutation.isPending ? "Saving..." : "Save Details"}
+              {updateProfileMutation.isPending ? "Saving..." : "Save profile"}
             </Button>
           </div>
         </form>
       </div>
 
-      {/* 3. Password & Security Card */}
-      <div className="bg-card border border-border rounded-3xl p-6 sm:p-8 shadow-[0_4px_20px_-4px_rgba(24,72,128,0.06)] space-y-6">
-        <div className="flex items-center gap-2.5 pb-3 border-b border-border/60">
-          <KeyRound className="size-5 text-primary" />
-          <div>
-            <h3 className="font-extrabold text-base text-foreground">
-              Change Account Password
-            </h3>
-            <p className="text-xs text-muted-foreground mt-0.5">
-              Ensure your password is at least 10 characters long.
-            </p>
-          </div>
+      {/* Password & Security Card */}
+      <div className="bg-background border rounded-2xl p-4 sm:p-6 space-y-5">
+        <div className="pb-3 border-b border-border">
+          <h3 className="font-bold text-base text-foreground">Change password</h3>
+          <p className="text-xs text-muted-foreground mt-0.5">Use at least 10 characters.</p>
         </div>
 
         <form onSubmit={passwordForm.handleSubmit((data) => changePasswordMutation.mutate(data))} className="space-y-4">
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             <div>
               <FormLabel label="Current Password" required />
               <Input
@@ -337,75 +274,43 @@ export function TeacherSettingsView() {
               disabled={changePasswordMutation.isPending}
               className="rounded-full h-11 px-6 font-bold"
             >
-              {changePasswordMutation.isPending ? "Updating..." : "Update Password"}
+              {changePasswordMutation.isPending ? "Updating..." : "Save password"}
             </Button>
           </div>
         </form>
       </div>
 
-      {/* 4. Active Logged-in Devices */}
-      <div className="bg-card border border-border rounded-3xl p-6 sm:p-8 shadow-[0_4px_20px_-4px_rgba(24,72,128,0.06)] space-y-5">
-        <div className="flex items-center gap-2.5 pb-3 border-b border-border/60">
-          <ShieldCheck className="size-5 text-primary" />
-          <div>
-            <h3 className="font-extrabold text-base text-foreground">
-              Active Signed-in Sessions
-            </h3>
-            <p className="text-xs text-muted-foreground mt-0.5">
-              Review devices currently authenticated with your teacher account.
-            </p>
-          </div>
-        </div>
-
-        {sessionsLoading ? (
-          <DataLoader text="Loading active sessions..." minHeight="min-h-[100px]" />
-        ) : activeSessions.length === 0 ? (
-          <p className="text-xs text-muted-foreground">No active sessions found.</p>
-        ) : (
-          <div className="divide-y divide-border/60">
-            {activeSessions.map((s) => (
-              <div
-                key={s.id}
-                className="flex items-center justify-between py-3.5 hover:bg-secondary/30 px-3 rounded-2xl transition-colors gap-3"
-              >
-                <div className="flex items-center gap-3 min-w-0">
-                  <div className="size-10 rounded-xl bg-secondary text-primary flex items-center justify-center shrink-0 border border-border">
-                    {s.userAgent.toLowerCase().includes("mobile") ? (
-                      <Smartphone className="size-5" />
-                    ) : (
-                      <Laptop className="size-5" />
-                    )}
-                  </div>
-                  <div className="min-w-0">
-                    <p className="text-sm font-bold text-foreground flex items-center gap-2 truncate">
-                      <span>{s.userAgent}</span>
-                      {s.isCurrent && (
-                        <span className="text-[10px] font-extrabold px-2 py-0.2 rounded-full bg-emerald-100 text-emerald-700">
-                          Current Device
-                        </span>
-                      )}
-                    </p>
-                    <p className="text-xs text-muted-foreground">
-                      IP: {s.ip} • Active: {new Date(s.lastActiveAt).toLocaleString()}
-                    </p>
-                  </div>
-                </div>
-
-                {!s.isCurrent && (
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => revokeSessionMutation.mutate(s.id)}
-                    className="rounded-full text-xs font-bold text-rose-600 hover:bg-rose-50 border-rose-200"
-                  >
-                    Revoke
-                  </Button>
-                )}
-              </div>
-            ))}
+      <details className={teacherPanel}>
+        <summary className="cursor-pointer py-1 font-semibold">Signed-in devices</summary>
+        {sessionsLoading ? <p className="mt-2 text-sm text-muted-foreground">Loading devices…</p> : sessionsError ? (
+          <TeacherStatus retry={() => void refetchSessions()}>Couldn’t load devices.</TeacherStatus>
+        ) : activeSessions.length ? (
+          <ul className="mt-2 divide-y">
+            {activeSessions.map((device) => {
+              const mobile = device.userAgent.toLowerCase().includes("mobile");
+              return (
+                <li key={device.id} className="flex flex-wrap items-center justify-between gap-3 py-3 text-sm">
+                  <span>{mobile ? "Phone or tablet" : "Computer or browser"}</span>
+                  {device.isCurrent && <span className="text-xs font-semibold text-primary">This device</span>}
+                </li>
+              );
+            })}
+          </ul>
+        ) : <p className="mt-2 text-sm text-muted-foreground">No devices to show.</p>}
+        {activeSessions.some((device) => !device.isCurrent) && (
+          <div className="mt-3">
+            <Button variant="destructive" size="sm" disabled={signOutOtherDevices.isPending} onClick={() => signOutOtherDevices.mutate()}>
+              {signOutOtherDevices.isPending ? "Signing out…" : "Sign out other devices"}
+            </Button>
           </div>
         )}
-      </div>
+      </details>
+      {CHRISTMAS_FEATURE_ACTIVE && (
+        <label className={`${teacherPanel} flex cursor-pointer items-center justify-between gap-4`}>
+          <span className="font-semibold">Snow effect</span>
+          <input type="checkbox" checked={snow.enabled} disabled={!snow.hydrated} onChange={(event) => snow.setEnabled(event.target.checked)} className="size-5 accent-primary" />
+        </label>
+      )}
     </div>
   );
 }

@@ -1,6 +1,8 @@
 "use client";
 
 import * as React from "react";
+import Link from "next/link";
+import { useAuth } from "@/hooks/useAuth";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import {
@@ -13,11 +15,11 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { Trophy, RefreshCw, Crown, Award, Users } from "lucide-react";
+import { RefreshCw } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { DataLoader } from "@/components/ui/data-loader";
-import { AdminAssetTiles, AdminStatusPill, AdminSurface } from "./AdminUI";
+import { AdminSurface } from "./AdminUI";
 
 interface FormattedLeaderboardEntry {
   id: string;
@@ -54,11 +56,12 @@ const GRADE_PILLS = [
 ];
 
 export function AdminLeaderboardView() {
+  const { hasPermission } = useAuth();
   const queryClient = useQueryClient();
   const [selectedGrade, setSelectedGrade] = React.useState("all");
   const [confirmSyncOpen, setConfirmSyncOpen] = React.useState(false);
 
-  const { data, isLoading } = useQuery<{ data: LeaderboardResponse }>({
+  const { data, isLoading, isError, refetch } = useQuery<{ data: LeaderboardResponse }>({
     queryKey: ["staff-leaderboard", selectedGrade],
     queryFn: async () => {
       const q = selectedGrade !== "all" ? `?grade=${encodeURIComponent(selectedGrade)}` : "";
@@ -85,6 +88,12 @@ export function AdminLeaderboardView() {
     onError: (err: Error) => toast.error(err.message),
   });
 
+  if (isError) return (
+    <div className="space-y-3">
+      <h1 className="text-3xl font-bold tracking-tight">Leaderboard</h1>
+      <p role="alert" className="text-sm text-muted-foreground">Couldn’t load rankings. <button type="button" className="min-h-11 font-semibold text-primary" onClick={() => void refetch()}>Try again</button></p>
+    </div>
+  );
   if (isLoading || !data?.data) {
     return <DataLoader text="Loading rankings..." minHeight="min-h-[300px]" />;
   }
@@ -94,104 +103,53 @@ export function AdminLeaderboardView() {
     ? new Date(snapshot.syncedAt).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })
     : "Never";
 
-  const top1 = top10[0];
-
   return (
-    <div className="space-y-6 animate-in fade-in duration-200">
-      <AdminAssetTiles
-        columns={3}
-        items={[
-          { label: "Rank #1", value: top1 ? top1.studentName : "—", icon: Crown, badge: top1 ? `${top1.score} pts` : "Pending", tone: 1 },
-          { label: "Top 10 Listed", value: top10.length, icon: Users, badge: selectedGrade === "all" ? "All Grades" : selectedGrade, tone: 2 },
-          { label: "Last Sync", value: formattedSyncTime, icon: Award, badge: snapshot?.source || "auto", tone: 3 },
-        ]}
-      />
-
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="inline-flex items-center gap-1 p-1 rounded-full bg-[var(--admin-surface)] border border-[var(--admin-border)] overflow-x-auto">
-          {GRADE_PILLS.map((pill) => (
-            <button
-              key={pill.value}
-              type="button"
-              onClick={() => setSelectedGrade(pill.value)}
-              className={cn(
-                "px-3.5 py-1.5 rounded-full text-xs font-bold transition-all cursor-pointer",
-                selectedGrade === pill.value
-                  ? "bg-[var(--primary)] text-white"
-                  : "text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
-              )}
-            >
-              {pill.label}
-            </button>
-          ))}
-        </div>
-
-        {canSync && (
-          <Button
-            onClick={() => setConfirmSyncOpen(true)}
-            disabled={syncMutation.isPending}
-            className="rounded-full h-10 px-5 text-xs font-bold gap-1.5"
-          >
-            <RefreshCw className={cn("size-3.5", syncMutation.isPending && "animate-spin")} />
-            <span>Sync Now</span>
-          </Button>
-        )}
+    <div className="space-y-4">
+      <h1 className="text-[1.75rem] font-bold tracking-tight sm:text-4xl">Leaderboard</h1>
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <label className="grid min-w-0 gap-1 text-sm font-medium">Grade
+          <select className="min-h-11 rounded-xl border border-input bg-background px-3" value={selectedGrade} onChange={(event) => setSelectedGrade(event.target.value)}>
+            {GRADE_PILLS.map((pill) => <option key={pill.value} value={pill.value}>{pill.label}</option>)}
+          </select>
+        </label>
+        {canSync && <Button onClick={() => setConfirmSyncOpen(true)} disabled={syncMutation.isPending} className="min-h-11 rounded-xl gap-2">
+          <RefreshCw className={cn("size-4", syncMutation.isPending && "animate-spin")} /> Update rankings
+        </Button>}
       </div>
-
-      <AdminSurface className="overflow-hidden">
-        {top10.length === 0 ? (
-          <div className="py-12 text-center text-xs text-muted-foreground space-y-1.5">
-            <Trophy className="size-8 mx-auto opacity-30 text-[var(--primary)]" />
-            <p className="font-semibold">No rankings yet</p>
-          </div>
-        ) : (
-          <table className="w-full text-left border-collapse">
-            <thead>
-              <tr className="border-b border-[var(--admin-border)] text-[11px] font-semibold text-[var(--muted-foreground)]">
-                <th className="py-3.5 px-5">Rank</th>
-                <th className="py-3.5 px-4">Student</th>
-                <th className="py-3.5 px-4">Marks</th>
-                <th className="py-3.5 px-4">Attendance</th>
-                <th className="py-3.5 px-5 text-right">Score</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[var(--admin-border)]/60 text-xs">
-              {top10.map((entry) => {
-                const displayRank = selectedGrade === "all" ? entry.rank : entry.gradeRank;
-                return (
-                  <tr key={entry.id} className="hover:bg-[var(--admin-surface)]/70 transition-colors">
-                    <td className="py-3.5 px-5 font-bold tabular-nums">
-                      <AdminStatusPill label={`#${displayRank}`} tone={displayRank === 1 ? "primary" : "neutral"} />
-                    </td>
-                    <td className="py-3.5 px-4">
-                      <div className="font-bold text-foreground">{entry.studentName}</div>
-                      <div className="text-[11px] text-muted-foreground">{entry.grade}</div>
-                    </td>
-                    <td className="py-3.5 px-4 font-semibold tabular-nums">{entry.marksScore}%</td>
-                    <td className="py-3.5 px-4 font-semibold tabular-nums">{entry.attendanceScore}%</td>
-                    <td className="py-3.5 px-5 text-right font-black text-[var(--primary)] tabular-nums text-sm">
-                      {entry.score}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        )}
+      <p className="text-sm text-muted-foreground">Last updated · {formattedSyncTime}</p>
+      <AdminSurface className="p-3 sm:p-5">
+        {top10.length ? (
+          <ol className="divide-y">
+            {top10.map((entry) => {
+              const rank = selectedGrade === "all" ? entry.rank : entry.gradeRank;
+              return (
+                <li key={entry.id} className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-x-2 py-3 sm:items-center sm:gap-x-4">
+                  <span className="grid min-h-9 min-w-9 place-items-center rounded-lg bg-secondary px-1 text-sm font-bold text-primary">{rank}</span>
+                  <div className="min-w-0">
+                    <p className="font-semibold break-words">{entry.studentName}</p>
+                    <p className="text-xs leading-relaxed break-words text-muted-foreground">{[entry.grade, `Marks ${entry.marksScore}%`, `Attendance ${entry.attendanceScore}%`].join(" · ")}</p>
+                    {hasPermission("analysis.viewStudents") && entry.studentId && <Link href={`/analysis?studentId=${encodeURIComponent(entry.studentId)}`} className="inline-flex min-h-11 items-center text-sm font-semibold text-primary hover:underline">Open report</Link>}
+                  </div>
+                  <p className="text-right text-sm font-bold text-primary">{entry.score}<span className="block text-xs font-medium text-muted-foreground">Score</span></p>
+                </li>
+              );
+            })}
+          </ol>
+        ) : <p className="p-3 text-sm text-muted-foreground">No rankings yet.</p>}
       </AdminSurface>
 
       <AlertDialog open={confirmSyncOpen} onOpenChange={setConfirmSyncOpen}>
         <AlertDialogContent className="rounded-3xl max-w-sm">
           <AlertDialogHeader>
-            <AlertDialogTitle>Sync Leaderboard?</AlertDialogTitle>
+            <AlertDialogTitle>Update rankings?</AlertDialogTitle>
             <AlertDialogDescription className="text-xs">
-              Recomputes student rankings from latest marks and attendance.
+              Use the latest marks and attendance.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel className="rounded-full h-9 text-xs">Cancel</AlertDialogCancel>
             <AlertDialogAction onClick={() => syncMutation.mutate()} className="rounded-full h-9 text-xs">
-              Sync
+              Update
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

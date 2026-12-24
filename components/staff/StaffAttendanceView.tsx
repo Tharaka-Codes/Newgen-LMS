@@ -5,11 +5,9 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/hooks/useAuth";
 import {
   ArrowLeft,
-  ArrowRight,
   CalendarCheck,
   Check,
   CheckCircle2,
-  Clock,
   Lock,
   Search,
   Unlock,
@@ -64,10 +62,10 @@ const STATUS_BUTTONS: Array<{
   label: string;
   activeClass: string;
 }> = [
-  { value: "present", label: "Present", activeClass: "bg-emerald-600 text-white shadow-xs" },
-  { value: "late", label: "Late", activeClass: "bg-amber-500 text-white shadow-xs" },
-  { value: "absent", label: "Absent", activeClass: "bg-rose-600 text-white shadow-xs" },
-  { value: "excused", label: "Excused", activeClass: "bg-primary text-primary-foreground shadow-xs" },
+  { value: "present", label: "Present", activeClass: "bg-success text-primary-foreground" },
+  { value: "late", label: "Late", activeClass: "bg-warm text-primary-foreground" },
+  { value: "absent", label: "Absent", activeClass: "bg-destructive text-destructive-foreground" },
+  { value: "excused", label: "Excused", activeClass: "bg-primary text-primary-foreground" },
 ];
 
 function matchesCategoryFilter(item: ScheduledAttendanceItem, filter: FilterCategory): boolean {
@@ -85,90 +83,56 @@ function ScheduledSessionCard({
   item: ScheduledAttendanceItem;
   onSelect: () => void;
 }) {
-  const catStyle = STAFF_CATEGORY_STYLE[item.category] || STAFF_CATEGORY_STYLE.class;
-  const CategoryIcon = catStyle.icon;
-  const progressPct =
-    item.expectedCount > 0
-      ? Math.min(100, Math.round((item.markedCount / item.expectedCount) * 100))
-      : 0;
+  const statusLabel =
+    item.sessionStatus === "finalized"
+      ? "Finalized"
+      : item.sessionStatus === "draft"
+      ? "In progress"
+      : "Pending";
 
   return (
-    <button
-      type="button"
-      onClick={onSelect}
-      className="group bg-white border border-border/80 hover:border-primary/40 rounded-[28px] p-5 sm:p-6 text-left flex flex-col justify-between gap-4 shadow-xs hover:shadow-md transition-all cursor-pointer w-full"
-    >
-      <div className="space-y-3 w-full">
-        <div className="flex items-center justify-between gap-2">
-          <span
-            className={cn(
-              "inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold border",
-              catStyle.badge
-            )}
-          >
-            <CategoryIcon className="size-3.5" />
-            <span>{formatScheduledCategoryLabel(item.category)}</span>
-          </span>
-
-          {item.sessionStatus === "finalized" ? (
-            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
-              <CheckCircle2 className="size-3" />
-              <span>Finalized</span>
-            </span>
-          ) : item.sessionStatus === "draft" ? (
-            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-amber-50 text-amber-700 border border-amber-200">
-              <Clock className="size-3" />
-              <span>In Progress</span>
-            </span>
-          ) : (
-            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-secondary text-muted-foreground border border-border/60">
-              <span>Pending</span>
-            </span>
-          )}
-        </div>
-
-        <div className="space-y-1">
-          <h3 className="text-base font-extrabold text-foreground leading-snug group-hover:text-primary transition-colors line-clamp-2">
-            {item.title}
-          </h3>
-          <p className="text-xs font-semibold text-muted-foreground truncate">{item.subject}</p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground pt-1">
-          <span className="inline-flex items-center gap-1 font-semibold text-foreground/80">
-            <Clock className="size-3.5 text-primary" />
-            <span>
-              {item.startTime} – {item.endTime}
-            </span>
-          </span>
-          {item.kind === "assessment" && item.classNames.length > 0 && (
-            <span className="truncate max-w-[190px]">{item.classNames.join(", ")}</span>
-          )}
-          {item.kind === "class" && item.teacherName && (
-            <span className="truncate max-w-[190px]">{item.teacherName}</span>
-          )}
-        </div>
+    <div className="bg-background border border-border rounded-2xl p-5 flex flex-col justify-between gap-4 card-themed">
+      <div className="space-y-1.5">
+        <h2 className="text-base font-bold text-foreground break-words">
+          {item.title}
+        </h2>
+        <p className="text-sm text-muted-foreground break-words">
+          {[
+            formatScheduledCategoryLabel(item.category),
+            item.subject,
+            `${item.startTime}–${item.endTime}`,
+          ]
+            .filter(Boolean)
+            .join(" · ")}
+        </p>
+        <p className="text-xs text-muted-foreground break-words">
+          {[
+            statusLabel,
+            `${item.markedCount}/${item.expectedCount} marked`,
+            item.kind === "assessment" && item.classNames.length > 0
+              ? item.classNames.join(", ")
+              : item.kind === "class" && item.teacherName
+              ? item.teacherName
+              : null,
+          ]
+            .filter(Boolean)
+            .join(" · ")}
+        </p>
       </div>
 
-      <div className="w-full space-y-2.5 pt-3 border-t border-border/50">
-        <div className="h-1.5 w-full bg-[#DDE8F8] rounded-full overflow-hidden">
-          <div
-            className="h-full bg-[#184880] rounded-full transition-all duration-300"
-            style={{ width: `${progressPct}%` }}
-          />
-        </div>
-
-        <div className="flex items-center justify-between gap-2 text-xs">
-          <span className="font-bold text-muted-foreground tabular-nums">
-            {item.markedCount}/{item.expectedCount} students marked
-          </span>
-          <span className="inline-flex items-center gap-1 font-extrabold text-primary group-hover:translate-x-0.5 transition-transform">
-            <span>{item.isFinalized ? "View Sheet" : "Mark Attendance"}</span>
-            <ArrowRight className="size-3.5" />
-          </span>
-        </div>
+      <div className="mt-auto flex flex-wrap items-center gap-x-4 gap-y-1.5 border-t border-border pt-3 text-sm">
+        <button
+          type="button"
+          onClick={onSelect}
+          className={cn(
+            "inline-flex min-h-9 items-center rounded-lg text-sm font-semibold hover:underline cursor-pointer",
+            item.isFinalized ? "text-foreground hover:text-primary" : "text-primary"
+          )}
+        >
+          {item.isFinalized ? "View" : "Mark attendance"}
+        </button>
       </div>
-    </button>
+    </div>
   );
 }
 
@@ -316,8 +280,8 @@ function StaffSessionMarkingSheet({
 
   return (
     <div className="space-y-5 animate-in fade-in duration-200">
-      <section className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
-        <div className="lg:col-span-8 bg-white border border-border/80 rounded-[28px] p-6 sm:p-7 flex flex-col justify-between gap-5 shadow-xs">
+      <section className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
+        <div className="lg:col-span-8 bg-card border border-border rounded-2xl p-5 sm:p-6 flex flex-col justify-between gap-5">
           <div className="space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <button
@@ -375,7 +339,7 @@ function StaffSessionMarkingSheet({
                 type="button"
                 onClick={() => setFinishConfirmOpen(true)}
                 disabled={!canMark || isLocked || saveSessionMutation.isPending || students.length === 0}
-                className="rounded-full h-10 px-5 text-xs font-bold gap-1.5 bg-[#184880] hover:bg-[#184880]/95 text-white"
+                className="rounded-full h-10 px-5 text-xs font-bold gap-1.5"
               >
                 {isAlreadyFinalized && !isUnlockEditing ? (
                   <>
@@ -390,55 +354,55 @@ function StaffSessionMarkingSheet({
           </div>
         </div>
 
-        <div className="lg:col-span-4 bg-[#184880] text-white rounded-[28px] p-6 flex flex-col justify-between shadow-sm">
+        <div className="lg:col-span-4 bg-primary text-primary-foreground rounded-2xl p-5 sm:p-6 flex flex-col justify-between gap-4">
           <div>
             <div className="flex items-center justify-between pb-3">
-              <span className="px-3 py-1 rounded-full bg-white/15 border border-white/20 text-[11px] font-extrabold tracking-wide">
+              <span className="px-2.5 py-0.5 rounded-full bg-primary-foreground/15 text-[11px] font-semibold tracking-wide">
                 {isAlreadyFinalized ? "FINALIZED" : "LIVE ROSTER"}
               </span>
-              <span className="text-xs font-bold text-white/80 tabular-nums">
+              <span className="text-xs font-medium text-primary-foreground/80 tabular-nums">
                 {students.length} Students
               </span>
             </div>
-            <p className="text-3xl font-black tabular-nums mt-1">
+            <p className="text-3xl font-bold tabular-nums mt-1">
               {presentCount + lateCount}/{students.length}
             </p>
-            <p className="text-xs text-white/80 font-medium mt-0.5">
+            <p className="text-xs text-primary-foreground/80 mt-0.5">
               Checked in for this session
             </p>
           </div>
 
-          <div className="grid grid-cols-4 gap-2 pt-4 mt-4 border-t border-white/15 text-center">
-            <div className="bg-white/10 rounded-2xl py-2 px-1">
-              <p className="text-sm font-black tabular-nums">{presentCount}</p>
-              <p className="text-[10px] text-white/80 font-semibold">Present</p>
+          <div className="grid grid-cols-4 gap-2 pt-4 mt-4 border-t border-primary-foreground/20 text-center">
+            <div className="bg-primary-foreground/10 rounded-xl py-2 px-1">
+              <p className="text-sm font-bold tabular-nums">{presentCount}</p>
+              <p className="text-[10px] text-primary-foreground/80 font-medium">Present</p>
             </div>
-            <div className="bg-white/10 rounded-2xl py-2 px-1">
-              <p className="text-sm font-black tabular-nums">{lateCount}</p>
-              <p className="text-[10px] text-white/80 font-semibold">Late</p>
+            <div className="bg-primary-foreground/10 rounded-xl py-2 px-1">
+              <p className="text-sm font-bold tabular-nums">{lateCount}</p>
+              <p className="text-[10px] text-primary-foreground/80 font-medium">Late</p>
             </div>
-            <div className="bg-white/10 rounded-2xl py-2 px-1">
-              <p className="text-sm font-black tabular-nums">{absentCount}</p>
-              <p className="text-[10px] text-white/80 font-semibold">Absent</p>
+            <div className="bg-primary-foreground/10 rounded-xl py-2 px-1">
+              <p className="text-sm font-bold tabular-nums">{absentCount}</p>
+              <p className="text-[10px] text-primary-foreground/80 font-medium">Absent</p>
             </div>
-            <div className="bg-white/10 rounded-2xl py-2 px-1">
-              <p className="text-sm font-black tabular-nums">{excusedCount}</p>
-              <p className="text-[10px] text-white/80 font-semibold">Excused</p>
+            <div className="bg-primary-foreground/10 rounded-xl py-2 px-1">
+              <p className="text-sm font-bold tabular-nums">{excusedCount}</p>
+              <p className="text-[10px] text-primary-foreground/80 font-medium">Excused</p>
             </div>
           </div>
         </div>
       </section>
 
       {isAlreadyFinalized && (
-        <div className="p-4 rounded-[22px] bg-amber-50 border border-amber-200 text-amber-900 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+        <div className="p-4 rounded-2xl bg-warm-surface border border-border text-warm flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <CheckCircle2 className="size-5 shrink-0 text-amber-600" />
+            <CheckCircle2 className="size-5 shrink-0 text-warm" />
             <div>
-              <p className="font-extrabold text-sm">Attendance Already Finalized</p>
-              <p className="text-xs text-amber-800/90 mt-0.5">
+              <p className="font-bold text-sm">Attendance already finalized</p>
+              <p className="text-xs text-foreground/80 mt-0.5">
                 Records for this session are locked.{" "}
                 {canEditAttendance
-                  ? "Use Unlock to Edit if you need to adjust a record."
+                  ? "Use Unlock to edit if you need to adjust a record."
                   : "Contact an instructor or admin if a correction is needed."}
               </p>
             </div>
@@ -449,7 +413,7 @@ function StaffSessionMarkingSheet({
               variant="outline"
               size="sm"
               onClick={() => setIsUnlockEditing((prev) => !prev)}
-              className="rounded-full text-xs font-bold border-amber-300 bg-white hover:bg-amber-100 shrink-0 gap-1.5"
+              className="rounded-full text-xs font-semibold shrink-0 gap-1.5"
             >
               {isUnlockEditing ? (
                 <>
@@ -464,14 +428,14 @@ function StaffSessionMarkingSheet({
               )}
             </Button>
           ) : (
-            <span className="text-xs font-bold text-amber-700 px-3 py-1 bg-amber-100 rounded-full shrink-0">
+            <span className="text-xs font-semibold text-warm px-3 py-1 bg-background border border-border rounded-full shrink-0">
               Read Only
             </span>
           )}
         </div>
       )}
 
-      <section className="bg-white border border-border/80 rounded-[28px] p-5 sm:p-7 shadow-xs space-y-4">
+      <section className="bg-card border border-border rounded-2xl p-5 sm:p-6 space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-border/50">
           <div>
             <h3 className="font-extrabold text-base text-foreground">Student Attendance Roster</h3>
@@ -603,11 +567,11 @@ export function StaffAttendanceView() {
 
   if (!hasAccess) {
     return (
-      <div className="bg-white border border-border/80 rounded-[28px] p-10 text-center space-y-3 shadow-xs">
-        <Users className="size-12 mx-auto text-muted-foreground/40" />
-        <h3 className="text-lg font-extrabold text-foreground">Attendance Access Restricted</h3>
+      <div className="bg-card border border-border rounded-2xl p-8 text-center space-y-2">
+        <Users className="size-10 mx-auto text-muted-foreground" />
+        <h3 className="text-lg font-bold text-foreground">Attendance access restricted</h3>
         <p className="text-sm text-muted-foreground max-w-md mx-auto">
-          You do not currently have permission to view or mark attendance. Ask your instructor or administrator to grant attendance access.
+          You don’t have permission to view or mark attendance. Ask an admin to grant access.
         </p>
       </div>
     );
@@ -670,13 +634,13 @@ export function StaffAttendanceView() {
         {!selectedDate || isLoading ? (
           <DataLoader text="Loading assigned sessions for this date..." minHeight="min-h-[260px]" />
         ) : sessions.length === 0 ? (
-          <div className="bg-white border border-border/80 rounded-[28px] p-12 text-center space-y-3 shadow-xs">
-            <CalendarCheck className="size-11 mx-auto text-primary/40" />
-            <h3 className="text-base font-extrabold text-foreground">
-              No Assigned Sessions on {formatReadableDate(selectedDate)}
+          <div className="bg-card border border-border rounded-2xl p-10 text-center space-y-3">
+            <CalendarCheck className="size-10 mx-auto text-muted-foreground" />
+            <h3 className="text-base font-bold text-foreground">
+              No assigned sessions on {formatReadableDate(selectedDate)}
             </h3>
             <p className="text-xs text-muted-foreground max-w-md mx-auto">
-              You have no classes, tests, exams, or assignments scheduled for this date. Select another date above to check other days.
+              Pick another date above to check other days.
             </p>
             {todayDate && selectedDate !== todayDate && (
               <div className="pt-1">
@@ -684,7 +648,7 @@ export function StaffAttendanceView() {
                   type="button"
                   variant="outline"
                   onClick={() => handleDateChange(todayDate)}
-                  className="rounded-full h-9 px-4 text-xs font-bold"
+                  className="rounded-full h-9 px-4 text-xs font-semibold"
                 >
                   Back to Today
                 </Button>
@@ -692,10 +656,10 @@ export function StaffAttendanceView() {
             )}
           </div>
         ) : visibleSessions.length === 0 ? (
-          <div className="bg-white border border-border/80 rounded-[28px] p-10 text-center space-y-2 shadow-xs">
-            <p className="text-sm font-extrabold text-foreground">No Matching Items</p>
+          <div className="bg-card border border-border rounded-2xl p-8 text-center space-y-1.5">
+            <p className="text-sm font-bold text-foreground">No matching items</p>
             <p className="text-xs text-muted-foreground">
-              No sessions match the selected category on {formatReadableDate(selectedDate)}.
+              No sessions match this category on {formatReadableDate(selectedDate)}.
             </p>
           </div>
         ) : (

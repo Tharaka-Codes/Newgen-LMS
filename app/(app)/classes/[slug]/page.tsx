@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
+import { TeacherHeading, TeacherLink, teacherDate, teacherTime } from "@/components/teacher/TeacherUI";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/hooks/useAuth";
@@ -11,30 +12,25 @@ import {
   UserCheck,
   FileCheck,
   Bell,
-  Calendar,
-  Clock,
-  Sparkles,
   Plus,
-  Trash2,
-  CheckCircle2,
   AlertCircle,
   Search,
-  ExternalLink,
 } from "lucide-react";
 import { SmartBackButton } from "@/components/shared/BackNavigation";
 import { Button } from "@/components/ui/button";
-import { Skeleton } from "@/components/ui/skeleton";
 import { DataLoader } from "@/components/ui/data-loader";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 
+const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+
 const TABS = [
   { id: "overview", label: "Overview", icon: BookOpen },
   { id: "students", label: "Students", icon: Users },
   { id: "staff", label: "Staff", icon: UserCheck },
-  { id: "exams", label: "Exams & Tests", icon: FileCheck },
+  { id: "exams", label: "Tests", icon: FileCheck },
   { id: "announcements", label: "Announcements", icon: Bell },
 ] as const;
 
@@ -46,7 +42,7 @@ export default function ClassDetailsPage() {
       fallback={
         <div className="space-y-6 animate-pulse">
           <div className="h-44 bg-muted/60 rounded-3xl" />
-          <div className="h-12 bg-muted/40 rounded-2xl w-96" />
+          <div className="h-12 bg-muted/40 rounded-2xl w-full max-w-96" />
           <div className="h-64 bg-card rounded-3xl border border-border" />
         </div>
       }
@@ -61,7 +57,7 @@ function ClassDetailsContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const queryClient = useQueryClient();
-  const { user } = useAuth();
+  const { user, hasPermission, hasAnyPermission } = useAuth();
 
   const slugParam = (params?.slug as string) || "";
   const currentTab = (searchParams?.get("tab") as TabType) || "overview";
@@ -96,17 +92,6 @@ function ClassDetailsContent() {
       router.replace(`/classes/${cls.slug}${sp ? `?${sp}` : ""}`);
     }
   }, [cls?.slug, slugParam, router, searchParams]);
-
-  // Fetch Students Enrolled in Class
-  const { data: studentsData, isLoading: loadingStudents } = useQuery({
-    queryKey: ["class-students", cls?.id],
-    queryFn: async () => {
-      const res = await fetch(`/api/v1/classes/${cls.id}/students`);
-      if (!res.ok) throw new Error("Failed to load students");
-      return res.json();
-    },
-    enabled: !!cls?.id,
-  });
 
   // Fetch Available Students to Enroll
   const [enrollModalOpen, setEnrollModalOpen] = React.useState(false);
@@ -153,7 +138,6 @@ function ClassDetailsContent() {
     },
     onSuccess: (data) => {
       toast.success(data.data?.message || "Students enrolled successfully");
-      queryClient.invalidateQueries({ queryKey: ["class-students", cls?.id] });
       queryClient.invalidateQueries({ queryKey: ["class-details", slugParam] });
       queryClient.invalidateQueries({ queryKey: ["classes"] });
       setEnrollModalOpen(false);
@@ -178,7 +162,6 @@ function ClassDetailsContent() {
     },
     onSuccess: () => {
       toast.success("Student removed from class");
-      queryClient.invalidateQueries({ queryKey: ["class-students", cls?.id] });
       queryClient.invalidateQueries({ queryKey: ["class-details", slugParam] });
       queryClient.invalidateQueries({ queryKey: ["classes"] });
       setStudentToRemove(null);
@@ -239,7 +222,7 @@ function ClassDetailsContent() {
     return (
       <div className="space-y-6 animate-pulse">
         <div className="h-44 bg-muted/60 rounded-3xl" />
-        <div className="h-12 bg-muted/40 rounded-2xl w-96" />
+        <div className="h-12 bg-muted/40 rounded-2xl w-full max-w-96" />
         <div className="h-64 bg-card rounded-3xl border border-border" />
       </div>
     );
@@ -247,8 +230,8 @@ function ClassDetailsContent() {
 
   if (error || !cls) {
     return (
-      <div className="bg-card border border-border rounded-3xl p-12 text-center space-y-4">
-        <AlertCircle className="size-12 text-rose-500 mx-auto" />
+      <div className="bg-card border border-border rounded-3xl p-5 sm:p-8 text-center space-y-4">
+        <AlertCircle className="size-12 text-destructive mx-auto" />
         <h2 className="text-xl font-black text-foreground">Class Not Found</h2>
         <p className="text-sm text-muted-foreground max-w-md mx-auto">
           {error instanceof Error ? error.message : "The class you are looking for does not exist or you do not have permission to view it."}
@@ -262,7 +245,7 @@ function ClassDetailsContent() {
     );
   }
 
-  const enrolledStudents = studentsData?.data || rawData?.students || [];
+  const enrolledStudents = rawData?.students || [];
   const assignedStaff = rawData?.staff || cls?.assignedStaff || [];
   const assessments = rawData?.assessments || cls?.assessments || [];
   const announcements = rawData?.announcements || cls?.announcements || [];
@@ -278,55 +261,17 @@ function ClassDetailsContent() {
         />
       </div>
 
-      {/* Class Banner (Single Blue, matches Teacher theme) */}
-      <section className="rounded-3xl p-6 sm:p-8 md:p-9 bg-[#184880] text-white relative overflow-hidden shadow-[0_4px_20px_-4px_rgba(24,72,128,0.12)]">
-        <div className="relative z-10 space-y-4 max-w-2xl">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="px-3 py-1 rounded-full text-xs font-black uppercase tracking-wider bg-white/20 text-white backdrop-blur-xs">
-              {cls.type === "special" ? "Special Revision" : "Regular Batch"}
-            </span>
-            <span
-              className={cn(
-                "px-3 py-1 rounded-full text-xs font-bold capitalize",
-                cls.status === "active" ? "bg-emerald-500/20 text-emerald-200" : "bg-white/10 text-white/80"
-              )}
-            >
-              {cls.status}
-            </span>
-            {cls.grade && (
-              <span className="px-3 py-1 rounded-full text-xs font-bold bg-white/10 text-white">
-                Grade {cls.grade}
-              </span>
-            )}
+        <section className="space-y-2 rounded-3xl border bg-secondary p-5 sm:p-7">
+          <TeacherHeading title={cls.name} subtitle={[cls.subject || cls.subjectName, `${cls.enrolledCount ?? enrolledStudents.length} students`].filter(Boolean).join(" · ")} />
+          <div className="flex flex-wrap items-center gap-x-4">
+            {hasAnyPermission(["attendance.view", "attendance.mark", "attendance.create"]) && <TeacherLink href={`/attendance?classId=${cls.id || rawData?.id || slugParam}`}>Attendance</TeacherLink>}
+            {hasPermission("marks.view") && <TeacherLink href={`/marks?classId=${cls.id || rawData?.id || slugParam}`}>Marks</TeacherLink>}
           </div>
+        </section>
 
-          <h1 className="text-2xl sm:text-4xl font-extrabold tracking-tight text-white leading-tight">
-            {cls.name}
-          </h1>
-
-          <p className="text-xs sm:text-sm text-white/80 font-medium leading-relaxed">
-            {cls.subject || cls.subjectName || "Subject Batch"} • Enrolled: {cls.enrolledCount ?? enrolledStudents.length} / {cls.capacity || 50} capacity
-          </p>
-
-          <div className="flex flex-wrap gap-4 pt-2 text-xs text-white/90">
-            <div className="flex items-center gap-1.5 bg-white/10 px-3 py-1.5 rounded-full">
-              <Clock className="size-3.5 text-white" />
-              <span>{cls.schedule?.type === "special" ? "Special Schedule" : "Weekly Sessions"}</span>
-            </div>
-            <div className="flex items-center gap-1.5 bg-white/10 px-3 py-1.5 rounded-full">
-              <Users className="size-3.5 text-white" />
-              <span>{enrolledStudents.length} Students</span>
-            </div>
-            <div className="flex items-center gap-1.5 bg-white/10 px-3 py-1.5 rounded-full">
-              <UserCheck className="size-3.5 text-white" />
-              <span>{assignedStaff.length} Staff</span>
-            </div>
-          </div>
-        </div>
-      </section>
 
       {/* Tabs Navigation */}
-      <div className="flex items-center gap-1 sm:gap-2 p-1.5 bg-card border border-border rounded-2xl shadow-xs overflow-x-auto">
+      <div className="flex flex-wrap items-center gap-1 rounded-xl border bg-card p-1.5">
         {TABS.map((tab) => {
           const Icon = tab.icon;
           const isActive = currentTab === tab.id;
@@ -334,6 +279,7 @@ function ClassDetailsContent() {
             <button
               key={tab.id}
               onClick={() => setTab(tab.id)}
+              aria-pressed={isActive}
               className={cn(
                 "flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-all shrink-0",
                 isActive
@@ -342,19 +288,19 @@ function ClassDetailsContent() {
               )}
             >
               <Icon className="size-4" />
-              <span>{tab.label}</span>
+              <span>{tab.id === "exams" ? "Tests" : tab.id === "announcements" ? "Notices" : tab.label}</span>
               {tab.id === "students" && (
-                <span className={cn("px-1.5 py-0.5 rounded-full text-[10px]", isActive ? "bg-white/20 text-white" : "bg-secondary text-muted-foreground")}>
+                <span className={cn("px-1.5 py-0.5 rounded-full text-[10px]", isActive ? "bg-primary-foreground/20 text-primary-foreground" : "bg-secondary text-muted-foreground")}>
                   {enrolledStudents.length}
                 </span>
               )}
               {tab.id === "staff" && (
-                <span className={cn("px-1.5 py-0.5 rounded-full text-[10px]", isActive ? "bg-white/20 text-white" : "bg-secondary text-muted-foreground")}>
+                <span className={cn("px-1.5 py-0.5 rounded-full text-[10px]", isActive ? "bg-primary-foreground/20 text-primary-foreground" : "bg-secondary text-muted-foreground")}>
                   {assignedStaff.length}
                 </span>
               )}
               {tab.id === "exams" && (
-                <span className={cn("px-1.5 py-0.5 rounded-full text-[10px]", isActive ? "bg-white/20 text-white" : "bg-secondary text-muted-foreground")}>
+                <span className={cn("px-1.5 py-0.5 rounded-full text-[10px]", isActive ? "bg-primary-foreground/20 text-primary-foreground" : "bg-secondary text-muted-foreground")}>
                   {assessments.length}
                 </span>
               )}
@@ -368,24 +314,22 @@ function ClassDetailsContent() {
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           <div className="lg:col-span-2 space-y-6">
             <div className="bg-card border border-border rounded-3xl p-6 sm:p-7 shadow-xs space-y-4">
-              <h3 className="text-base font-extrabold text-foreground">Class Schedule & Timetable</h3>
+              <h3 className="text-base font-extrabold text-foreground">Schedule</h3>
               {cls.schedule?.type === "regular" && cls.schedule.regular ? (
-                <div className="p-4 rounded-2xl bg-secondary/50 border border-border space-y-2">
-                  <div className="flex items-center gap-2 text-sm font-bold text-foreground">
-                    <Calendar className="size-4 text-primary" />
-                    <span>Weekly Days: {cls.schedule.regular.daysOfWeek?.join(", ") || "Scheduled"}</span>
+                <div className="p-4 rounded-2xl bg-secondary/50 border border-border space-y-1.5">
+                  <div className="text-sm font-bold text-foreground">
+                    {cls.schedule.regular.daysOfWeek?.map((day: number) => WEEKDAYS[day]).join(", ") || "No days set"}
                   </div>
-                  <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                    <Clock className="size-3.5" />
-                    <span>Time: {cls.schedule.regular.startTime} - {cls.schedule.regular.endTime}</span>
+                  <div className="text-xs text-muted-foreground">
+                    {teacherTime(cls.schedule.regular.startTime)} – {teacherTime(cls.schedule.regular.endTime)}
                   </div>
                 </div>
               ) : cls.schedule?.type === "special" && cls.schedule.special?.sessions ? (
                 <div className="space-y-2">
                   {cls.schedule.special.sessions.map((sess: { date: string; startTime: string; endTime: string }, idx: number) => (
                     <div key={idx} className="p-3 rounded-xl bg-secondary/40 border border-border flex items-center justify-between text-xs">
-                      <span className="font-bold text-foreground">{new Date(sess.date).toLocaleDateString()}</span>
-                      <span className="text-muted-foreground">{sess.startTime} - {sess.endTime}</span>
+                      <span className="font-bold text-foreground">{teacherDate(sess.date)}</span>
+                      <span className="text-muted-foreground">{teacherTime(sess.startTime)} – {teacherTime(sess.endTime)}</span>
                     </div>
                   ))}
                 </div>
@@ -396,27 +340,26 @@ function ClassDetailsContent() {
 
             <div className="bg-card border border-border rounded-3xl p-6 sm:p-7 shadow-xs space-y-4">
               <div className="flex items-center justify-between">
-                <h3 className="text-base font-extrabold text-foreground">Recent Assessments</h3>
+                <h3 className="text-base font-extrabold text-foreground">Recent tests</h3>
                 <Button variant="ghost" size="sm" onClick={() => setTab("exams")} className="text-xs font-bold text-primary">
                   View All
                 </Button>
               </div>
               {assessments.length === 0 ? (
-                <p className="text-xs text-muted-foreground py-4">No assessments scheduled for this class yet.</p>
+                <p className="text-xs text-muted-foreground py-4">No tests yet.</p>
               ) : (
                 <div className="divide-y divide-border/60">
-                  {assessments.slice(0, 3).map((a: { id: string; title: string; slug?: string; scheduledAt: string; status: string }) => (
+                  {assessments.slice(0, 3).map((a: { id: string; title: string; slug?: string; scheduledAt?: string; date?: string; status: string }) => (
                     <div key={a.id} className="py-3 flex items-center justify-between">
                       <div>
                         <p className="text-sm font-bold text-foreground">{a.title}</p>
-                        <p className="text-xs text-muted-foreground">{new Date(a.scheduledAt).toLocaleDateString()}</p>
+                        <p className="text-xs text-muted-foreground">{teacherDate(a.date || a.scheduledAt) || "Date pending"}</p>
                       </div>
                       <Link
                         href={`/exams/${a.slug || a.id}`}
-                        className="inline-flex items-center gap-1 text-xs font-bold text-primary hover:underline"
+                        className="text-xs font-bold text-primary hover:underline"
                       >
-                        <span>Details</span>
-                        <ExternalLink className="size-3" />
+                        View
                       </Link>
                     </div>
                   ))}
@@ -458,15 +401,16 @@ function ClassDetailsContent() {
               </p>
             </div>
             <Button
+              variant="success"
               onClick={() => setEnrollModalOpen(true)}
-              className="rounded-full bg-primary text-primary-foreground font-bold text-xs"
+              className="rounded-full font-semibold text-xs"
             >
               <Plus className="size-3.5 mr-1.5" />
-              Enroll Students
+              Enrol students
             </Button>
           </div>
 
-          {loadingStudents ? (
+          {isLoading ? (
             <DataLoader text="Loading enrolled students..." minHeight="min-h-[180px]" />
           ) : enrolledStudents.length === 0 ? (
             <div className="py-12 text-center text-muted-foreground space-y-3">
@@ -481,25 +425,22 @@ function ClassDetailsContent() {
                   <div>
                     <Link
                       href={`/students/${st.username}`}
-                      className="text-sm font-extrabold text-foreground hover:text-primary transition-colors flex items-center gap-1.5"
+                      className="text-sm font-bold text-foreground hover:text-primary hover:underline"
                     >
-                      <span>{st.name}</span>
-                      <ExternalLink className="size-3 text-muted-foreground" />
+                      {st.name}
                     </Link>
                     <p className="text-xs text-muted-foreground mt-0.5">
                       @{st.username} • Adm: {st.admissionNo || "-"} • Grade: {st.grade || "-"}
                     </p>
                   </div>
                   <div className="flex items-center gap-2">
-                    <Button
-                      variant="ghost"
-                      size="sm"
+                    <button
+                      type="button"
                       onClick={() => setStudentToRemove({ id: st.studentId || st.id, name: st.name })}
-                      className="text-rose-600 hover:text-rose-700 hover:bg-rose-50 rounded-full size-8 p-0"
-                      title="Remove from class"
+                      className="text-xs font-semibold text-destructive hover:underline cursor-pointer"
                     >
-                      <Trash2 className="size-3.5" />
-                    </Button>
+                      Remove
+                    </button>
                   </div>
                 </div>
               ))}
@@ -519,11 +460,12 @@ function ClassDetailsContent() {
               </p>
             </div>
             <Button
+              variant="success"
               onClick={() => setStaffModalOpen(true)}
-              className="rounded-full bg-primary text-primary-foreground font-bold text-xs"
+              className="rounded-full font-semibold text-xs"
             >
               <Plus className="size-3.5 mr-1.5" />
-              Assign Staff Member
+              Assign staff
             </Button>
           </div>
 
@@ -540,24 +482,21 @@ function ClassDetailsContent() {
                   <div>
                     <Link
                       href={`/staff/${st.username}`}
-                      className="text-sm font-extrabold text-foreground hover:text-primary transition-colors flex items-center gap-1.5"
+                      className="text-sm font-bold text-foreground hover:text-primary hover:underline"
                     >
-                      <span>{st.name}</span>
-                      <ExternalLink className="size-3 text-muted-foreground" />
+                      {st.name}
                     </Link>
                     <p className="text-xs text-muted-foreground mt-0.5">
                       @{st.username} • {st.title || "Staff"} • {st.position || "Coordinator"}
                     </p>
                   </div>
-                  <Button
-                    variant="ghost"
-                    size="sm"
+                  <button
+                    type="button"
                     onClick={() => setStaffToUnassign({ id: st.id, name: st.name })}
-                    className="text-rose-600 hover:text-rose-700 hover:bg-rose-50 rounded-full size-8 p-0"
-                    title="Unassign staff"
+                    className="text-xs font-semibold text-destructive hover:underline cursor-pointer"
                   >
-                    <Trash2 className="size-3.5" />
-                  </Button>
+                    Remove
+                  </button>
                 </div>
               ))}
             </div>
@@ -565,22 +504,22 @@ function ClassDetailsContent() {
         </div>
       )}
 
-      {/* Tab 4: Exams & Tests */}
+      {/* Tab 4: Tests */}
       {currentTab === "exams" && (
         <div className="bg-card border border-border rounded-3xl p-6 sm:p-7 shadow-xs space-y-6">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-border/60">
             <div>
-              <h3 className="text-base font-extrabold text-foreground">Class Exams & Tests</h3>
+              <h3 className="text-base font-extrabold text-foreground">Class Tests</h3>
               <p className="text-xs text-muted-foreground mt-0.5">
                 All term exams and weekly assessments conducted for this class.
               </p>
             </div>
             <Link
               href="/exams"
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-primary text-primary-foreground font-bold text-xs"
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-success text-primary-foreground font-semibold text-xs hover:bg-success/90"
             >
               <Plus className="size-3.5" />
-              <span>Schedule New Exam</span>
+              <span>Add test</span>
             </Link>
           </div>
 
@@ -592,7 +531,7 @@ function ClassDetailsContent() {
             </div>
           ) : (
             <div className="divide-y divide-border/60">
-              {assessments.map((a: { id: string; title: string; slug?: string; scheduledAt: string; status: string; totalMarks?: number; passMark?: number; type?: string }) => (
+              {assessments.map((a: { id: string; title: string; slug?: string; scheduledAt?: string; date?: string; status: string; totalMarks?: number; passMark?: number; type?: string }) => (
                 <div key={a.id} className="py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div>
                     <div className="flex items-center gap-2 mb-1">
@@ -600,15 +539,14 @@ function ClassDetailsContent() {
                         {a.type || "exam"}
                       </span>
                       <span className="text-xs text-muted-foreground">
-                        {new Date(a.scheduledAt).toLocaleDateString()}
+                        {teacherDate(a.date || a.scheduledAt) || "Date pending"}
                       </span>
                     </div>
                     <Link
                       href={`/exams/${a.slug || a.id}`}
-                      className="text-base font-extrabold text-foreground hover:text-primary transition-colors flex items-center gap-1.5"
+                      className="text-base font-bold text-foreground hover:text-primary hover:underline"
                     >
-                      <span>{a.title}</span>
-                      <ExternalLink className="size-3 text-muted-foreground" />
+                      {a.title}
                     </Link>
                     <p className="text-xs text-muted-foreground mt-0.5">
                       Total Marks: {a.totalMarks || 100} • Pass: {a.passMark || 40}
@@ -616,9 +554,9 @@ function ClassDetailsContent() {
                   </div>
                   <Link
                     href={`/exams/${a.slug || a.id}?tab=results`}
-                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-secondary text-foreground hover:bg-primary hover:text-white transition-colors text-xs font-bold"
+                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-secondary text-foreground hover:bg-primary hover:text-primary-foreground transition-colors text-xs font-bold"
                   >
-                    <span>View Results</span>
+                    <span>Results</span>
                   </Link>
                 </div>
               ))}
@@ -639,10 +577,10 @@ function ClassDetailsContent() {
             </div>
             <Link
               href="/announcements"
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-primary text-primary-foreground font-bold text-xs"
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-success text-primary-foreground font-semibold text-xs hover:bg-success/90"
             >
               <Plus className="size-3.5" />
-              <span>New Announcement</span>
+              <span>Post notice</span>
             </Link>
           </div>
 
@@ -733,11 +671,12 @@ function ClassDetailsContent() {
               Cancel
             </Button>
             <Button
+              variant="success"
               onClick={() => enrollMutation.mutate(selectedStudentIds)}
               disabled={selectedStudentIds.length === 0 || enrollMutation.isPending}
-              className="rounded-full bg-primary text-primary-foreground text-xs font-bold"
+              className="rounded-full text-xs font-semibold"
             >
-              Enroll ({selectedStudentIds.length})
+              Enrol ({selectedStudentIds.length})
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -791,11 +730,12 @@ function ClassDetailsContent() {
               Cancel
             </Button>
             <Button
+              variant="success"
               onClick={() => assignStaffMutation.mutate(selectedStaffId)}
               disabled={!selectedStaffId || assignStaffMutation.isPending}
-              className="rounded-full bg-primary text-primary-foreground text-xs font-bold"
+              className="rounded-full text-xs font-semibold"
             >
-              Assign Staff
+              Assign staff
             </Button>
           </DialogFooter>
         </DialogContent>

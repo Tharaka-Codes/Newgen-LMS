@@ -15,18 +15,27 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { ColumnDef } from "@tanstack/react-table";
-import { Plus, KeyRound, Trash2, Edit, Copy, Check, UserCheck, Building2, ShieldCheck } from "lucide-react";
+import { Plus, Copy, Check } from "lucide-react";
 import { toast } from "sonner";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Checkbox } from "@/components/ui/checkbox";
 import { useAuth } from "@/hooks/useAuth";
 import {
-  AdminAssetTiles,
   AdminFilterSelect,
   AdminStatusPill,
   AdminSurface,
   AdminToolbar,
 } from "@/components/admin/AdminUI";
+import {
+  TeacherHeading,
+  TeacherPagination,
+  TeacherViewSwitch,
+  teacherAction,
+  teacherActionDelete,
+  teacherCard,
+  teacherCardFooter,
+  teacherSuccess,
+} from "@/components/teacher/TeacherUI";
 
 interface TeacherRecord {
   id: string;
@@ -47,6 +56,7 @@ export default function TeachersPage() {
   const [search, setSearch] = React.useState("");
   const [statusFilter, setStatusFilter] = React.useState("");
   const [page, setPage] = React.useState(1);
+  const [viewMode, setViewMode] = React.useState<"cards" | "table">("cards");
 
   const [createOpen, setCreateOpen] = React.useState(false);
   const [editTeacher, setEditTeacher] = React.useState<TeacherRecord | null>(null);
@@ -237,39 +247,46 @@ export default function TeachersPage() {
       id: "actions",
       header: "Actions",
       cell: ({ row }) => (
-        <div className="flex items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-3">
           <Can permission="teachers.update">
-            <Button variant="outline" size="icon-sm" onClick={() => handleOpenEdit(row.original)} aria-label="Edit">
-              <Edit className="size-3.5" />
-            </Button>
+            <button type="button" onClick={() => handleOpenEdit(row.original)} className={teacherAction}>
+              Edit
+            </button>
           </Can>
           <Can permission="teachers.resetPassword">
-            <Button variant="outline" size="icon-sm" onClick={() => setResetId(row.original.id)} aria-label="Reset Password">
-              <KeyRound className="size-3.5" />
-            </Button>
+            <button type="button" onClick={() => setResetId(row.original.id)} className={teacherAction}>
+              Reset password
+            </button>
           </Can>
           <Can permission="teachers.delete">
-            <Button variant="outline" size="icon-sm" onClick={() => setDeleteId(row.original.id)} className="text-rose-600" aria-label="Delete">
-              <Trash2 className="size-3.5" />
-            </Button>
+            <button type="button" onClick={() => setDeleteId(row.original.id)} className={teacherActionDelete}>
+              Delete
+            </button>
           </Can>
         </div>
       ),
     },
   ];
 
-  const activeCount = teachers.filter((t) => t.status === "active").length;
-  const multiCenterCount = teachers.filter((t) => t.assignedCenterIds && t.assignedCenterIds.length > 1).length;
-
   return (
-    <div className="space-y-6 animate-in fade-in duration-200">
-      <AdminAssetTiles
-        columns={3}
-        items={[
-          { label: "Total Teachers", value: meta.total, icon: UserCheck, badge: "Faculty", tone: 1 },
-          { label: "Active", value: activeCount, icon: ShieldCheck, badge: "Verified", tone: 2 },
-          { label: "Multi-Center", value: multiCenterCount, icon: Building2, badge: "Cross-branch", tone: 3 },
-        ]}
+    <div className="space-y-5">
+      <TeacherHeading
+        title="Teachers"
+        action={
+          <Can permission="teachers.create">
+            <button
+              type="button"
+              onClick={() => {
+                resetForm();
+                setCreateOpen(true);
+              }}
+              className={teacherSuccess}
+            >
+              <Plus aria-hidden="true" className="size-4" />
+              <span>Add teacher</span>
+            </button>
+          </Can>
+        }
       />
 
       <AdminToolbar
@@ -278,7 +295,7 @@ export default function TeachersPage() {
           setSearch(val);
           setPage(1);
         }}
-        searchPlaceholder="Search teachers..."
+        searchPlaceholder="Find a teacher"
         filters={
           <AdminFilterSelect
             value={statusFilter}
@@ -287,58 +304,90 @@ export default function TeachersPage() {
               setPage(1);
             }}
           >
-            <option value="">All Status</option>
+            <option value="">All statuses</option>
             <option value="active">Active</option>
             <option value="disabled">Disabled</option>
           </AdminFilterSelect>
         }
-        actions={
-          <Can permission="teachers.create">
-            <Button
-              onClick={() => {
-                resetForm();
-                setCreateOpen(true);
-              }}
-              className="rounded-full h-10 px-5 text-xs font-bold gap-1.5"
-            >
-              <Plus className="size-4" />
-              <span>Add Teacher</span>
-            </Button>
-          </Can>
-        }
+        actions={<TeacherViewSwitch value={viewMode} onChange={setViewMode} />}
       />
 
-      <AdminSurface className="p-2 sm:p-4">
-        <DataTable
-          columns={columns}
-          data={teachers}
-          loading={isLoading}
-          pageCount={meta.totalPages}
-          currentPage={page}
-          onPageChange={setPage}
-          emptyMessage="No teachers found."
-          mobileCardRender={(t) => (
-            <div className="space-y-2.5 text-xs">
-              <div className="flex items-center justify-between">
-                <span className="font-bold text-foreground">{t.name}</span>
-                <AdminStatusPill label={t.status} tone={t.status === "active" ? "primary" : "danger"} />
+      {viewMode === "cards" ? (
+        isLoading ? (
+          <p role="status" className="text-sm text-muted-foreground">Loading teachers…</p>
+        ) : teachers.length === 0 ? (
+          <p className="rounded-2xl border bg-card p-5 text-sm text-muted-foreground">No teachers found.</p>
+        ) : (
+        <div className="space-y-4">
+          <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {teachers.map((t) => {
+              const centerCount = t.assignedCenterIds?.length || 1;
+              return (
+                <li key={t.id} className={teacherCard}>
+                  <div>
+                    <h2 className="text-base font-bold break-words">{t.name}</h2>
+                    <p className="mt-1 text-sm text-muted-foreground break-words">
+                      {[t.title || "Teacher", `@${t.username}`].filter(Boolean).join(" · ")}
+                    </p>
+                    <p className="mt-1.5 text-xs text-muted-foreground">
+                      {centerCount} {centerCount === 1 ? "center" : "centers"}
+                      {t.status !== "active" ? ` · ${t.status}` : ""}
+                    </p>
+                  </div>
+                  <div className={teacherCardFooter}>
+                    <Can permission="teachers.update">
+                      <button type="button" onClick={() => handleOpenEdit(t)} className={teacherAction}>
+                        Edit
+                      </button>
+                    </Can>
+                    <Can permission="teachers.resetPassword">
+                      <button type="button" onClick={() => setResetId(t.id)} className={teacherAction}>
+                        Reset password
+                      </button>
+                    </Can>
+                    <Can permission="teachers.delete">
+                      <button type="button" onClick={() => setDeleteId(t.id)} className={teacherActionDelete}>
+                        Delete
+                      </button>
+                    </Can>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+          <TeacherPagination page={page} totalPages={meta.totalPages} onPageChange={setPage} />
+        </div>
+        )
+      ) : (
+        <AdminSurface className="p-2 sm:p-4">
+          <DataTable
+            columns={columns}
+            data={teachers}
+            loading={isLoading}
+            pageCount={meta.totalPages}
+            currentPage={page}
+            onPageChange={setPage}
+            emptyMessage="No teachers found."
+            mobileCardRender={(t) => (
+              <div className="space-y-2 text-sm">
+                <div className="font-bold break-words">{t.name}</div>
+                <div className="text-xs text-muted-foreground">{[t.title || "Teacher", `@${t.username}`, t.status].filter(Boolean).join(" · ")}</div>
+                <div className="flex flex-wrap gap-3 border-t pt-2">
+                  <Can permission="teachers.update"><button type="button" className={teacherAction} onClick={() => handleOpenEdit(t)}>Edit</button></Can>
+                  <Can permission="teachers.resetPassword"><button type="button" className={teacherAction} onClick={() => setResetId(t.id)}>Reset password</button></Can>
+                  <Can permission="teachers.delete"><button type="button" className={teacherActionDelete} onClick={() => setDeleteId(t.id)}>Delete</button></Can>
+                </div>
               </div>
-              <div className="text-muted-foreground">{t.title}</div>
-              <div className="flex justify-end gap-2 pt-2 border-t border-border">
-                <Can permission="teachers.update"><Button variant="outline" size="sm" onClick={() => handleOpenEdit(t)}>Edit</Button></Can>
-                <Can permission="teachers.resetPassword"><Button variant="outline" size="sm" onClick={() => setResetId(t.id)}>Reset</Button></Can>
-                <Can permission="teachers.delete"><Button variant="outline" size="sm" onClick={() => setDeleteId(t.id)}>Delete</Button></Can>
-              </div>
-            </div>
-          )}
-        />
-      </AdminSurface>
+            )}
+          />
+        </AdminSurface>
+      )}
 
       {/* Create Dialog */}
       <Dialog open={createOpen} onOpenChange={setCreateOpen}>
         <DialogContent className="max-w-md rounded-3xl p-6">
           <DialogHeader>
-            <DialogTitle className="text-lg font-bold">Add Teacher</DialogTitle>
+            <DialogTitle className="text-lg font-bold">Add teacher</DialogTitle>
             <DialogDescription className="text-xs">Temporary password auto-generates if blank.</DialogDescription>
           </DialogHeader>
           <div className="space-y-3 py-2 text-xs">
@@ -377,7 +426,7 @@ export default function TeachersPage() {
                 <label className="font-semibold block mb-1">Centers ({selectedCenterIds.length})</label>
                 <div className="rounded-xl border border-border bg-[var(--admin-surface)] p-2.5 space-y-1.5 max-h-32 overflow-y-auto">
                   {availableCenters.map((c) => (
-                    <label key={c._id} className="flex items-center gap-2.5 p-1 rounded-lg hover:bg-white cursor-pointer">
+                    <label key={c._id} className="flex items-center gap-2.5 p-1 rounded-lg hover:bg-background cursor-pointer">
                       <Checkbox
                         checked={selectedCenterIds.includes(c._id)}
                         onCheckedChange={(checked) =>
@@ -395,8 +444,8 @@ export default function TeachersPage() {
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setCreateOpen(false)} className="rounded-full h-10 text-xs">Cancel</Button>
-            <Button onClick={() => createMutation.mutate()} disabled={!name || !username || createMutation.isPending} className="rounded-full h-10 px-5 text-xs">
-              {createMutation.isPending ? "Adding..." : "Add Teacher"}
+            <Button variant="success" onClick={() => createMutation.mutate()} disabled={!name || !username || createMutation.isPending} className="rounded-full h-10 px-5 text-xs">
+              {createMutation.isPending ? "Adding…" : "Add teacher"}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -432,7 +481,7 @@ export default function TeachersPage() {
                 <label className="font-semibold block mb-1">Centers ({selectedCenterIds.length})</label>
                 <div className="rounded-xl border border-border bg-[var(--admin-surface)] p-2.5 space-y-1.5 max-h-32 overflow-y-auto">
                   {availableCenters.map((c) => (
-                    <label key={c._id} className="flex items-center gap-2.5 p-1 rounded-lg hover:bg-white cursor-pointer">
+                    <label key={c._id} className="flex items-center gap-2.5 p-1 rounded-lg hover:bg-background cursor-pointer">
                       <Checkbox
                         checked={selectedCenterIds.includes(c._id)}
                         onCheckedChange={(checked) =>

@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { Info, Sparkles, BookOpen, Calendar } from "lucide-react";
+import { Info, BookOpen, Calendar } from "lucide-react";
 import {
   Dialog,
   DialogContent,

@@ -3,18 +3,9 @@
 import * as React from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  AlertTriangle,
-  Award,
-  CheckCircle2,
-  Compass,
-  Lightbulb,
   Lock,
   Printer,
   RefreshCw,
-  Sparkles,
-  TrendingDown,
-  TrendingUp,
-  UserCheck,
 } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
@@ -176,10 +167,9 @@ export function StudentAnalysisTab({ studentId }: { studentId: string }) {
 
   if (error || !data?.data) {
     return (
-      <div className="bg-white border border-[#DDE8F8] rounded-[26px] p-10 text-center space-y-2">
-        <AlertTriangle className="size-10 mx-auto text-amber-600" />
-        <p className="text-sm font-extrabold text-[#0F172A]">Analysis Unavailable</p>
-        <p className="text-xs text-[#627D98]">
+      <div className="bg-background border border-border rounded-2xl p-10 text-center space-y-2">
+        <p className="text-sm font-bold text-foreground">Analysis unavailable</p>
+        <p className="text-xs text-muted-foreground">
           {error instanceof Error ? error.message : "Could not generate student analysis."}
         </p>
       </div>
@@ -226,12 +216,12 @@ export function StudentAnalysisTab({ studentId }: { studentId: string }) {
   };
 
   const refreshButtonStyle = effectiveLocked
-    ? "bg-rose-50 text-rose-700 border-rose-200 hover:bg-rose-50 hover:text-rose-700 opacity-85 cursor-not-allowed"
+    ? "bg-destructive/10 text-destructive border-destructive/30 hover:bg-destructive/10 hover:text-destructive opacity-85 cursor-not-allowed"
     : effectiveUsed >= 2
-      ? "bg-rose-600 text-white border-rose-600 hover:bg-rose-700 hover:text-white"
+      ? "bg-destructive text-primary-foreground border-destructive/30 hover:bg-destructive hover:text-primary-foreground"
       : effectiveUsed === 1
-        ? "bg-amber-400 text-[#0F172A] border-amber-500 hover:bg-amber-500 hover:text-[#0F172A]"
-        : "bg-white text-[#184880] border-[#DDE8F8] hover:bg-[#EBF3FE] hover:text-[#184880]";
+        ? "bg-warm text-foreground border-warm/30 hover:bg-warm hover:text-foreground"
+        : "bg-background text-primary border-border hover:bg-secondary hover:text-primary";
 
   const refreshButtonLabel = isRefreshing
     ? "Updating..."
@@ -241,41 +231,37 @@ export function StudentAnalysisTab({ studentId }: { studentId: string }) {
         ? `Last Refresh (${effectiveRemaining} left)`
         : `Refresh (${effectiveRemaining} left)`;
 
-  const trajectoryUi =
+  const trajectoryLabel =
     insights.futureOutlook.trajectory === "rising"
-      ? { label: "Getting Better", icon: TrendingUp }
+      ? "Getting better"
       : insights.futureOutlook.trajectory === "at_risk"
-      ? { label: "Needs Extra Help", icon: TrendingDown }
-      : { label: "Doing Steady", icon: Compass };
-  const TrajectoryIcon = trajectoryUi.icon;
+      ? "Needs extra help"
+      : "Doing steady";
 
   return (
     <>
       <div className="space-y-5 animate-in fade-in duration-200">
         {/* Top Insight Header Bar */}
-        <section className="bg-white border border-[#DDE8F8] rounded-[26px] p-5 sm:p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <section className="bg-background border border-border rounded-2xl p-5 sm:p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div className="space-y-2">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-bold bg-[#EBF3FE] text-[#184880] border border-[#DDE8F8]">
-                <Sparkles className="size-3.5" />
-                <span>
-                  {insights.source === "gemini" ? "AI Summary" : "Smart Summary"}
-                </span>
+              <span className="inline-flex items-center px-3 py-1 rounded-full text-[11px] font-bold bg-secondary text-primary border border-border">
+                {insights.source === "gemini" ? "AI summary" : "Smart summary"}
               </span>
-              <span className="text-[11px] font-semibold text-[#627D98]">
+              <span className="text-[11px] font-semibold text-muted-foreground">
                 Based on {metrics.assessmentsCount} test(s) & {att.totalFinalized} class days
               </span>
               {hasNewData ? (
-                <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-[#EBF3FE] text-[#184880] border border-[#DDE8F8]">
+                <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-secondary text-primary border border-border">
                   New data ready
                 </span>
               ) : insights.source === "gemini" ? (
-                <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-[#F4F8FD] text-[#627D98] border border-[#DDE8F8]">
+                <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-card text-muted-foreground border border-border">
                   Saved · Up to date
                 </span>
               ) : null}
             </div>
-            <h2 className="text-base sm:text-lg font-extrabold text-[#0F172A] leading-snug">
+            <h2 className="text-base sm:text-lg font-extrabold text-foreground leading-snug">
               {insights.headline}
             </h2>
           </div>
@@ -309,7 +295,7 @@ export function StudentAnalysisTab({ studentId }: { studentId: string }) {
               variant="outline"
               size="sm"
               onClick={() => window.print()}
-              className="rounded-full h-9 px-4 text-xs font-bold border-[#DDE8F8] gap-1.5"
+              className="rounded-full h-9 px-4 text-xs font-bold border-border gap-1.5"
             >
               <Printer className="size-3.5" />
               <span>Print</span>
@@ -317,62 +303,58 @@ export function StudentAnalysisTab({ studentId }: { studentId: string }) {
           </div>
         </section>
 
-      {/* Row 1: What Comes Next (Solid #184880) + Marks & Attendance Simple Cards */}
+      {/* Row 1: What Comes Next (Solid var(--primary)) + Marks & Attendance Simple Cards */}
       <section className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
-        <div className="lg:col-span-4 bg-[#184880] text-white rounded-[26px] p-6 flex flex-col justify-between gap-4">
+        <div className="lg:col-span-4 bg-primary text-primary-foreground rounded-2xl p-6 flex flex-col justify-between gap-4">
           <div className="space-y-3">
             <div className="flex items-center justify-between">
-              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/15 border border-white/20 text-[11px] font-bold">
-                <TrajectoryIcon className="size-3.5" />
-                <span>{trajectoryUi.label}</span>
+              <span className="inline-flex items-center px-3 py-1 rounded-full bg-primary-foreground/15 text-[11px] font-bold">
+                {trajectoryLabel}
               </span>
-              <span className="text-xs font-bold text-white/80 tabular-nums">
+              <span className="text-xs font-bold text-primary-foreground/80 tabular-nums">
                 Goal ~{insights.futureOutlook.targetScoreEstimate}%
               </span>
             </div>
 
             <div>
-              <p className="text-[11px] uppercase tracking-wider font-bold text-white/75">
-                What Comes Next
+              <p className="text-[11px] uppercase tracking-wider font-bold text-primary-foreground/75">
+                What comes next
               </p>
-              <p className="text-xs sm:text-sm text-white/95 font-medium leading-relaxed mt-1">
+              <p className="text-xs sm:text-sm text-primary-foreground/95 font-medium leading-relaxed mt-1">
                 {insights.futureOutlook.prediction}
               </p>
             </div>
           </div>
 
-          <div className="pt-3 border-t border-white/15 flex items-center justify-between text-xs">
-            <span className="text-white/80 font-semibold">Right Now</span>
-            <span className="font-black tabular-nums">
+          <div className="pt-3 border-t border-primary-foreground/20 flex items-center justify-between text-xs">
+            <span className="text-primary-foreground/80 font-semibold">Current</span>
+            <span className="font-bold tabular-nums">
               {metrics.hasGradedScore ? `${metrics.overallScore}% (${metrics.groupLabel})` : metrics.groupLabel}
             </span>
           </div>
         </div>
 
-        <div className="lg:col-span-4 bg-white border border-[#DDE8F8] rounded-[26px] p-6 flex flex-col justify-between gap-4">
+        <div className="lg:col-span-4 bg-background border border-border rounded-2xl p-6 flex flex-col justify-between gap-4">
           <div className="space-y-2.5">
             <div className="flex items-center justify-between">
-              <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#627D98]">
-                <Award className="size-4 text-[#184880]" />
-                <span>Marks Check</span>
-              </span>
-              <span className="text-lg font-black text-[#184880] tabular-nums">
+              <span className="text-xs font-bold text-muted-foreground">Marks check</span>
+              <span className="text-lg font-bold text-primary tabular-nums">
                 {metrics.marksScore !== null ? `${metrics.marksScore}%` : "—"}
               </span>
             </div>
-            <p className="text-xs text-[#0F172A] leading-relaxed font-medium">
+            <p className="text-xs text-foreground leading-relaxed font-medium">
               {insights.marksInsight}
             </p>
           </div>
 
-          <div className="flex flex-wrap gap-1.5 pt-3 border-t border-[#DDE8F8]">
+          <div className="flex flex-wrap gap-1.5 pt-3 border-t border-border">
             {typeComparison.length === 0 ? (
-              <span className="text-[11px] text-[#627D98]">No marks yet</span>
+              <span className="text-[11px] text-muted-foreground">No marks yet</span>
             ) : (
               typeComparison.map((t) => (
                 <span
                   key={t.type}
-                  className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-[#F4F8FD] text-[#184880] border border-[#DDE8F8] tabular-nums"
+                  className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-card text-primary border border-border tabular-nums"
                 >
                   {t.type}: {t.average}%
                 </span>
@@ -381,34 +363,31 @@ export function StudentAnalysisTab({ studentId }: { studentId: string }) {
           </div>
         </div>
 
-        <div className="lg:col-span-4 bg-white border border-[#DDE8F8] rounded-[26px] p-6 flex flex-col justify-between gap-4">
+        <div className="lg:col-span-4 bg-background border border-border rounded-2xl p-6 flex flex-col justify-between gap-4">
           <div className="space-y-2.5">
             <div className="flex items-center justify-between">
-              <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#627D98]">
-                <UserCheck className="size-4 text-[#184880]" />
-                <span>Attendance Check</span>
-              </span>
-              <span className="text-lg font-black text-[#184880] tabular-nums">
+              <span className="text-xs font-bold text-muted-foreground">Attendance check</span>
+              <span className="text-lg font-bold text-primary tabular-nums">
                 {metrics.attendanceScore !== null ? `${metrics.attendanceScore}%` : "—"}
               </span>
             </div>
-            <p className="text-xs text-[#0F172A] leading-relaxed font-medium">
+            <p className="text-xs text-foreground leading-relaxed font-medium">
               {insights.attendanceInsight}
             </p>
           </div>
 
-          <div className="grid grid-cols-3 gap-2 pt-3 border-t border-[#DDE8F8] text-center text-[11px]">
-            <div className="p-1.5 rounded-xl bg-[#F4F8FD]">
-              <span className="font-black text-[#0F172A] block tabular-nums">{att.presentCount}</span>
-              <span className="text-[#627D98]">Present</span>
+          <div className="grid grid-cols-3 gap-2 pt-3 border-t border-border text-center text-[11px]">
+            <div className="p-1.5 rounded-xl bg-card">
+              <span className="font-bold text-foreground block tabular-nums">{att.presentCount}</span>
+              <span className="text-muted-foreground">Present</span>
             </div>
-            <div className="p-1.5 rounded-xl bg-[#F4F8FD]">
-              <span className="font-black text-amber-700 block tabular-nums">{att.lateCount}</span>
-              <span className="text-[#627D98]">Late</span>
+            <div className="p-1.5 rounded-xl bg-card">
+              <span className="font-bold text-warm block tabular-nums">{att.lateCount}</span>
+              <span className="text-muted-foreground">Late</span>
             </div>
-            <div className="p-1.5 rounded-xl bg-[#F4F8FD]">
-              <span className="font-black text-rose-700 block tabular-nums">{att.absentCount}</span>
-              <span className="text-[#627D98]">Absent</span>
+            <div className="p-1.5 rounded-xl bg-card">
+              <span className="font-bold text-destructive block tabular-nums">{att.absentCount}</span>
+              <span className="text-muted-foreground">Absent</span>
             </div>
           </div>
         </div>
@@ -416,51 +395,42 @@ export function StudentAnalysisTab({ studentId }: { studentId: string }) {
 
       {/* Row 2: Plus Points, Weak Points, What to Do Next */}
       <section className="grid grid-cols-1 md:grid-cols-3 gap-4 items-stretch">
-        <div className="bg-white border border-[#DDE8F8] rounded-[26px] p-6 space-y-3.5">
-          <div className="flex items-center gap-2 pb-2.5 border-b border-[#DDE8F8]">
-            <div className="size-7 rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200 flex items-center justify-center">
-              <CheckCircle2 className="size-4" />
-            </div>
-            <h3 className="text-sm font-extrabold text-[#0F172A]">Good Points</h3>
+        <div className="bg-background border border-border rounded-2xl p-6 space-y-3.5">
+          <div className="pb-2.5 border-b border-border">
+            <h3 className="text-sm font-bold text-foreground">Good points</h3>
           </div>
           <ul className="space-y-2.5">
             {insights.plusPoints.map((point, idx) => (
-              <li key={idx} className="flex items-start gap-2 text-xs text-[#0F172A] leading-relaxed">
-                <span className="size-1.5 rounded-full bg-emerald-600 shrink-0 mt-1.5" />
+              <li key={idx} className="flex items-start gap-2 text-xs text-foreground leading-relaxed">
+                <span className="size-1.5 rounded-full bg-success shrink-0 mt-1.5" />
                 <span>{point}</span>
               </li>
             ))}
           </ul>
         </div>
 
-        <div className="bg-white border border-[#DDE8F8] rounded-[26px] p-6 space-y-3.5">
-          <div className="flex items-center gap-2 pb-2.5 border-b border-[#DDE8F8]">
-            <div className="size-7 rounded-xl bg-rose-50 text-rose-700 border border-rose-200 flex items-center justify-center">
-              <AlertTriangle className="size-4" />
-            </div>
-            <h3 className="text-sm font-extrabold text-[#0F172A]">Weak Points</h3>
+        <div className="bg-background border border-border rounded-2xl p-6 space-y-3.5">
+          <div className="pb-2.5 border-b border-border">
+            <h3 className="text-sm font-bold text-foreground">Weak points</h3>
           </div>
           <ul className="space-y-2.5">
             {insights.weakPoints.map((point, idx) => (
-              <li key={idx} className="flex items-start gap-2 text-xs text-[#0F172A] leading-relaxed">
-                <span className="size-1.5 rounded-full bg-rose-600 shrink-0 mt-1.5" />
+              <li key={idx} className="flex items-start gap-2 text-xs text-foreground leading-relaxed">
+                <span className="size-1.5 rounded-full bg-destructive shrink-0 mt-1.5" />
                 <span>{point}</span>
               </li>
             ))}
           </ul>
         </div>
 
-        <div className="bg-[#F4F8FD] border border-[#DDE8F8] rounded-[26px] p-6 space-y-3.5">
-          <div className="flex items-center gap-2 pb-2.5 border-b border-[#DDE8F8]">
-            <div className="size-7 rounded-xl bg-[#EBF3FE] text-[#184880] border border-[#DDE8F8] flex items-center justify-center">
-              <Lightbulb className="size-4" />
-            </div>
-            <h3 className="text-sm font-extrabold text-[#0F172A]">What to Do Next</h3>
+        <div className="bg-card border border-border rounded-2xl p-6 space-y-3.5">
+          <div className="pb-2.5 border-b border-border">
+            <h3 className="text-sm font-bold text-foreground">Next steps</h3>
           </div>
           <ul className="space-y-2.5">
             {insights.howToImproveOrSustain.map((step, idx) => (
-              <li key={idx} className="flex items-start gap-2 text-xs text-[#0F172A] leading-relaxed">
-                <span className="text-[11px] font-black text-[#184880] shrink-0 mt-0.2">
+              <li key={idx} className="flex items-start gap-2 text-xs text-foreground leading-relaxed">
+                <span className="text-[11px] font-black text-primary shrink-0 mt-0.2">
                   {idx + 1}.
                 </span>
                 <span>{step}</span>
@@ -472,27 +442,27 @@ export function StudentAnalysisTab({ studentId }: { studentId: string }) {
 
       {/* Row 3: Subject Mastery + Score History Timeline */}
       <section className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
-        <div className="lg:col-span-5 bg-white border border-[#DDE8F8] rounded-[26px] p-6 space-y-4">
-          <div className="flex items-center justify-between pb-2 border-b border-[#DDE8F8]">
-            <h3 className="text-sm font-extrabold text-[#0F172A]">Subject Breakdown</h3>
-            <span className="text-xs font-semibold text-[#627D98]">Average %</span>
+        <div className="lg:col-span-5 bg-background border border-border rounded-[26px] p-6 space-y-4">
+          <div className="flex items-center justify-between pb-2 border-b border-border">
+            <h3 className="text-sm font-extrabold text-foreground">Subject Breakdown</h3>
+            <span className="text-xs font-semibold text-muted-foreground">Average %</span>
           </div>
           {subjectComparison.length === 0 ? (
-            <p className="text-xs text-[#627D98] py-8 text-center">No graded subjects yet.</p>
+            <p className="text-xs text-muted-foreground py-8 text-center">No graded subjects yet.</p>
           ) : (
             <div className="space-y-3.5">
               {subjectComparison.map((sub) => (
                 <div key={sub.subject} className="space-y-1.5">
                   <div className="flex items-center justify-between text-xs font-bold">
-                    <span className="text-[#0F172A]">
+                    <span className="text-foreground">
                       {sub.subject}{" "}
-                      <span className="text-[#627D98] font-medium">({sub.count})</span>
+                      <span className="text-muted-foreground font-medium">({sub.count})</span>
                     </span>
-                    <span className="text-[#184880] tabular-nums">{sub.average}%</span>
+                    <span className="text-primary tabular-nums">{sub.average}%</span>
                   </div>
-                  <div className="h-2 w-full bg-[#EBF3FE] rounded-full overflow-hidden">
+                  <div className="h-2 w-full bg-secondary rounded-full overflow-hidden">
                     <div
-                      className="h-full bg-[#184880] rounded-full"
+                      className="h-full bg-primary rounded-full"
                       style={{ width: `${Math.min(100, sub.average)}%` }}
                     />
                   </div>
@@ -502,7 +472,7 @@ export function StudentAnalysisTab({ studentId }: { studentId: string }) {
           )}
         </div>
 
-        <div className="lg:col-span-7 bg-white border border-[#DDE8F8] rounded-[26px] p-6">
+        <div className="lg:col-span-7 bg-background border border-border rounded-[26px] p-6">
           <ScoreHistoryLineChart studentId={studentId} height={220} />
         </div>
       </section>

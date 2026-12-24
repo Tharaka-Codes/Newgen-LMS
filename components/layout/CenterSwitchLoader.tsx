@@ -4,7 +4,7 @@ import * as React from "react";
 
 const loaderStyles = `
 .center-loader-wrapper {
-  color: #184880;
+  color: var(--primary);
   -webkit-user-select: none;
   user-select: none;
   background-color: transparent;
@@ -36,15 +36,15 @@ const loaderStyles = `
 @keyframes center-loader-rotate {
   0% {
     transform: rotate(90deg);
-    box-shadow: inset 0 8px 18px #184880, inset 0 20px 30px #38BDF8, inset 0 50px 60px #EBF3FE;
+    box-shadow: inset 0 8px 18px var(--primary), inset 0 20px 30px var(--ring), inset 0 50px 60px var(--secondary);
   }
   50% {
     transform: rotate(270deg);
-    box-shadow: inset 0 8px 18px #184880, inset 0 20px 22px #60A5FA, inset 0 45px 65px #0284C7;
+    box-shadow: inset 0 8px 18px var(--primary), inset 0 20px 22px var(--chart-5), inset 0 45px 65px var(--accent);
   }
   to {
     transform: rotate(450deg);
-    box-shadow: inset 0 8px 18px #184880, inset 0 20px 30px #38BDF8, inset 0 50px 60px #EBF3FE;
+    box-shadow: inset 0 8px 18px var(--primary), inset 0 20px 30px var(--ring), inset 0 50px 60px var(--secondary);
   }
 }
 
@@ -56,7 +56,7 @@ const loaderStyles = `
   animation: 2s infinite center-loader-letter-anim;
   display: inline-block;
   transform: translateY(0);
-  color: #184880;
+  color: var(--primary);
 }
 
 .center-loader-letter:nth-child(1) { animation-delay: 0s; }
@@ -73,17 +73,17 @@ const loaderStyles = `
   0%, to {
     opacity: 0.35;
     transform: translateY(0);
-    color: #627D98;
+    color: var(--muted-foreground);
   }
   20% {
     opacity: 1;
     transform: scale(1.22);
-    color: #184880;
+    color: var(--primary);
   }
   40% {
     opacity: 0.75;
     transform: translateY(0);
-    color: #0284C7;
+    color: var(--ring);
   }
 }
 `;

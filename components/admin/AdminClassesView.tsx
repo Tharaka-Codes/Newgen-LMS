@@ -17,16 +17,26 @@ import {
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { ColumnDef } from "@tanstack/react-table";
-import { Plus, Trash2, Users, School, Calendar, UserPlus, X, ExternalLink } from "lucide-react";
+import { Plus, UserPlus } from "lucide-react";
 import { toast } from "sonner";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
-  AdminAssetTiles,
   AdminFilterSelect,
   AdminStatusPill,
   AdminSurface,
   AdminToolbar,
 } from "./AdminUI";
+import {
+  TeacherHeading,
+  TeacherLink,
+  TeacherViewSwitch,
+  teacherActionAdd,
+  teacherActionDelete,
+  teacherActionNeutral,
+  teacherCard,
+  teacherCardFooter,
+  teacherSuccess,
+} from "@/components/teacher/TeacherUI";
 
 interface ClassRecord {
   id: string;
@@ -61,6 +71,7 @@ export function AdminClassesView() {
   const [search, setSearch] = React.useState("");
   const [typeFilter, setTypeFilter] = React.useState("");
   const [statusFilter, setStatusFilter] = React.useState("");
+  const [viewMode, setViewMode] = React.useState<"cards" | "table">("cards");
 
   const [createOpen, setCreateOpen] = React.useState(false);
   const [deleteId, setDeleteId] = React.useState<string | null>(null);
@@ -231,9 +242,6 @@ export function AdminClassesView() {
     );
   };
 
-  const totalEnrolled = classes.reduce((sum, c) => sum + (c.enrolledCount || 0), 0);
-  const specialCount = classes.filter((c) => c.schedule?.type === "special").length;
-
   const columns: ColumnDef<ClassRecord>[] = [
     {
       accessorKey: "name",
@@ -242,10 +250,9 @@ export function AdminClassesView() {
         <div>
           <Link
             href={`/classes/${row.original.slug || row.original.id}`}
-            className="font-bold text-foreground text-xs hover:text-[var(--primary)] inline-flex items-center gap-1"
+            className="font-bold text-foreground text-xs hover:text-primary hover:underline"
           >
-            <span>{row.original.name}</span>
-            <ExternalLink className="size-3 opacity-50" />
+            {row.original.name}
           </Link>
           <div className="text-[11px] text-muted-foreground">{row.original.subject}</div>
         </div>
@@ -301,96 +308,153 @@ export function AdminClassesView() {
     {
       id: "actions",
       header: "Actions",
-      cell: ({ row }) => (
-        <div className="flex items-center gap-1.5">
-          <Can permission="classes.enrollStudents">
-            <Button variant="outline" size="sm" className="rounded-full h-8 text-xs" onClick={() => setEnrollClassId(row.original.id)}>
-              Students
-            </Button>
-          </Can>
-          <Can permission="classes.delete">
-            <Button variant="outline" size="icon-sm" onClick={() => setDeleteId(row.original.id)} className="text-rose-600" aria-label="Delete">
-              <Trash2 className="size-3.5" />
-            </Button>
-          </Can>
-        </div>
-      ),
+      cell: ({ row }) => {
+        const slug = row.original.slug || row.original.id;
+        return (
+          <div className="flex flex-wrap items-center gap-3">
+            <Link href={`/classes/${slug}`} className={teacherActionNeutral}>View class</Link>
+            <Link href={`/classes/${slug}?tab=students`} className={teacherActionNeutral}>Students</Link>
+            <Can permission="classes.enrollStudents">
+              <button type="button" className={teacherActionAdd} onClick={() => setEnrollClassId(row.original.id)}>
+                Enrol
+              </button>
+            </Can>
+            <Can permission="classes.delete">
+              <button type="button" className={teacherActionDelete} onClick={() => setDeleteId(row.original.id)}>
+                Delete
+              </button>
+            </Can>
+          </div>
+        );
+      },
     },
   ];
 
   return (
-    <div className="space-y-6 animate-in fade-in duration-200">
-      <AdminAssetTiles
-        columns={3}
-        items={[
-          { label: "Classes", value: classes.length, icon: School, badge: "Total batches", tone: 1 },
-          { label: "Enrolled", value: totalEnrolled, icon: Users, badge: "Active seats", tone: 2 },
-          { label: "Special Sessions", value: specialCount, icon: Calendar, badge: "One-off", tone: 3 },
-        ]}
+    <div className="space-y-5">
+      <TeacherHeading
+        title="Classes"
+        action={
+          <Can permission="classes.create">
+            <button
+              type="button"
+              onClick={() => {
+                resetForm();
+                setCreateOpen(true);
+              }}
+              className={teacherSuccess}
+            >
+              <Plus aria-hidden="true" className="size-4" />
+              <span>Add class</span>
+            </button>
+          </Can>
+        }
       />
+
+      <Can permission="attendance.view">
+        <TeacherLink href="/attendance">Attendance</TeacherLink>
+      </Can>
 
       <AdminToolbar
         searchValue={search}
         onSearchChange={setSearch}
-        searchPlaceholder="Search classes..."
+        searchPlaceholder="Find a class"
         filters={
           <>
             <AdminFilterSelect value={typeFilter} onChange={setTypeFilter}>
-              <option value="">All Types</option>
+              <option value="">All types</option>
               <option value="regular">Regular</option>
               <option value="special">Special</option>
             </AdminFilterSelect>
             <AdminFilterSelect value={statusFilter} onChange={setStatusFilter}>
-              <option value="">All Status</option>
+              <option value="">All statuses</option>
               <option value="active">Active</option>
               <option value="paused">Paused</option>
               <option value="ended">Ended</option>
             </AdminFilterSelect>
           </>
         }
-        actions={
-          <Can permission="classes.create">
-            <Button
-              onClick={() => {
-                resetForm();
-                setCreateOpen(true);
-              }}
-              className="rounded-full h-10 px-5 text-xs font-bold gap-1.5"
-            >
-              <Plus className="size-4" />
-              <span>Create Class</span>
-            </Button>
-          </Can>
-        }
+        actions={<TeacherViewSwitch value={viewMode} onChange={setViewMode} />}
       />
 
-      <AdminSurface className="p-2 sm:p-4">
-        <DataTable
-          columns={columns}
-          data={classes}
-          loading={isLoading}
-          emptyMessage="No classes found."
-          mobileCardRender={(cls) => (
-            <div className="space-y-2.5 text-xs">
-              <div className="flex items-center justify-between">
-                <Link href={`/classes/${cls.slug || cls.id}`} className="font-bold text-foreground">{cls.name}</Link>
-                <AdminStatusPill label={`${cls.enrolledCount}/${cls.capacity}`} />
-              </div>
-              <div className="text-muted-foreground">{cls.subject} • {cls.teacher}</div>
-              <div className="flex justify-end gap-2 pt-2 border-t border-border">
-                <Can permission="classes.enrollStudents"><Button variant="outline" size="sm" onClick={() => setEnrollClassId(cls.id)}>Students</Button></Can>
-                <Can permission="classes.delete"><Button variant="outline" size="sm" onClick={() => setDeleteId(cls.id)}>Delete</Button></Can>
-              </div>
-            </div>
-          )}
-        />
-      </AdminSurface>
+      {viewMode === "cards" ? (
+        isLoading ? (
+          <p role="status" className="text-sm text-muted-foreground">Loading classes…</p>
+        ) : classes.length === 0 ? (
+          <p className="rounded-2xl border bg-card p-5 text-sm text-muted-foreground">No classes found.</p>
+        ) : (
+          <ul className="grid gap-4 md:grid-cols-2">
+            {classes.map((cls) => {
+              const slug = cls.slug || cls.id;
+              const sched = cls.schedule;
+              let scheduleLabel = "";
+              if (sched?.type === "regular" && sched.regular) {
+                const days = (sched.regular.daysOfWeek || []).map((d) => DAY_NAMES[d]).join(", ");
+                scheduleLabel = [days, sched.regular.startTime ? `${sched.regular.startTime}–${sched.regular.endTime}` : ""].filter(Boolean).join(" · ");
+              } else if (sched?.type === "special" && sched.special?.sessions?.[0]) {
+                const s = sched.special.sessions[0];
+                scheduleLabel = `${s.date} · ${s.startTime}–${s.endTime}`;
+              }
+              return (
+                <li key={cls.id} className={teacherCard}>
+                  <div>
+                    <h2 className="text-base font-bold break-words">
+                      <Link href={`/classes/${slug}`} className="hover:text-primary hover:underline">{cls.name}</Link>
+                    </h2>
+                    <p className="mt-1 text-sm text-muted-foreground break-words">
+                      {[cls.subject, cls.teacher, scheduleLabel].filter(Boolean).join(" · ")}
+                    </p>
+                    <p className="mt-1 text-sm text-muted-foreground">
+                      {cls.enrolledCount} {cls.enrolledCount === 1 ? "student" : "students"}
+                      {cls.status !== "active" ? ` · ${cls.status}` : ""}
+                    </p>
+                  </div>
+                  <div className={teacherCardFooter}>
+                    <Link href={`/classes/${slug}`} className={teacherActionNeutral}>View class</Link>
+                    <Link href={`/classes/${slug}?tab=students`} className={teacherActionNeutral}>Students</Link>
+                    <Can permission="classes.enrollStudents">
+                      <button type="button" className={teacherActionAdd} onClick={() => setEnrollClassId(cls.id)}>Enrol</button>
+                    </Can>
+                    <Can permission="classes.delete">
+                      <button type="button" className={teacherActionDelete} onClick={() => setDeleteId(cls.id)}>Delete</button>
+                    </Can>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        )
+      ) : (
+        <AdminSurface className="p-2 sm:p-4">
+          <DataTable
+            columns={columns}
+            data={classes}
+            loading={isLoading}
+            emptyMessage="No classes found."
+            mobileCardRender={(cls) => {
+              const slug = cls.slug || cls.id;
+              return (
+                <div className="space-y-2 text-sm">
+                  <div className="font-bold break-words">{cls.name}</div>
+                  <div className="text-xs text-muted-foreground">{[cls.subject, cls.teacher, `${cls.enrolledCount} students`].filter(Boolean).join(" · ")}</div>
+                  <div className="flex flex-wrap gap-3 border-t pt-2">
+                    <Link href={`/classes/${slug}`} className={teacherActionNeutral}>View class</Link>
+                    <Link href={`/classes/${slug}?tab=students`} className={teacherActionNeutral}>Students</Link>
+                    <Can permission="classes.enrollStudents"><button type="button" className={teacherActionAdd} onClick={() => setEnrollClassId(cls.id)}>Enrol</button></Can>
+                    <Can permission="classes.delete"><button type="button" className={teacherActionDelete} onClick={() => setDeleteId(cls.id)}>Delete</button></Can>
+                  </div>
+                </div>
+              );
+            }}
+          />
+        </AdminSurface>
+      )}
 
       {/* Create Class Dialog */}
       <Dialog open={createOpen} onOpenChange={setCreateOpen}>
         <DialogContent className="max-w-lg rounded-3xl p-6 max-h-[90vh] overflow-y-auto">
           <DialogHeader>
-            <DialogTitle className="text-lg font-bold">Create Class</DialogTitle>
+            <DialogTitle>Add class</DialogTitle>
           </DialogHeader>
           <div className="space-y-3 py-2 text-xs">
             <div>
@@ -446,7 +510,7 @@ export function AdminClassesView() {
                       key={day}
                       onClick={() => toggleDay(idx)}
                       className={`size-8 rounded-full text-[11px] font-bold cursor-pointer ${
-                        selectedDays.includes(idx) ? "bg-[var(--primary)] text-white" : "bg-[var(--admin-surface)] border border-border"
+                        selectedDays.includes(idx) ? "bg-[var(--primary)] text-primary-foreground" : "bg-[var(--admin-surface)] border border-border"
                       }`}
                     >
                       {day}
@@ -470,8 +534,8 @@ export function AdminClassesView() {
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setCreateOpen(false)} className="rounded-full h-10 text-xs">Cancel</Button>
-            <Button onClick={() => createMutation.mutate()} disabled={!name || !subjectId || !teacherId || createMutation.isPending} className="rounded-full h-10 px-5 text-xs">
-              {createMutation.isPending ? "Creating..." : "Create"}
+            <Button variant="success" onClick={() => createMutation.mutate()} disabled={!name || !subjectId || !teacherId || createMutation.isPending} className="rounded-full h-10 px-5 text-xs">
+              {createMutation.isPending ? "Adding…" : "Add class"}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -495,9 +559,9 @@ export function AdminClassesView() {
                   ))}
               </Select>
             </div>
-            <Button size="sm" className="rounded-full h-9 px-4 text-xs" disabled={!selectedStudentToAdd || enrollMutation.isPending} onClick={() => selectedStudentToAdd && enrollMutation.mutate(selectedStudentToAdd)}>
+            <Button variant="success" size="sm" className="rounded-full h-9 px-4 text-xs" disabled={!selectedStudentToAdd || enrollMutation.isPending} onClick={() => selectedStudentToAdd && enrollMutation.mutate(selectedStudentToAdd)}>
               <UserPlus className="size-3.5 mr-1" />
-              Enroll
+              Enrol
             </Button>
           </div>
           <div className="my-3 max-h-64 overflow-y-auto space-y-2">
@@ -510,9 +574,9 @@ export function AdminClassesView() {
                     <span className="font-bold block">{st.name}</span>
                     <span className="text-[11px] text-muted-foreground">@{st.username}</span>
                   </div>
-                  <Button variant="ghost" size="icon-sm" onClick={() => removeStudentMutation.mutate(st.id)}>
-                    <X className="size-4 text-muted-foreground" />
-                  </Button>
+                  <button type="button" className="text-xs font-semibold text-destructive hover:underline cursor-pointer" onClick={() => removeStudentMutation.mutate(st.id)}>
+                    Remove
+                  </button>
                 </div>
               ))
             )}

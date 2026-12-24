@@ -6,7 +6,6 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/hooks/useAuth";
 import {
   ArrowLeft,
-  ArrowRight,
   CheckCircle2,
   ClipboardList,
   Clock,
@@ -100,114 +99,70 @@ function ScheduledEvaluationCard({
   item: ScheduledEvaluationItem;
   onSelect: () => void;
 }) {
-  const catStyle = STAFF_CATEGORY_STYLE[item.category] || STAFF_CATEGORY_STYLE.exam;
-  const CategoryIcon = catStyle.icon;
-  const progressPct =
-    item.expectedCount > 0
-      ? Math.min(100, Math.round((item.evaluatedCount / item.expectedCount) * 100))
-      : 0;
   const isScheduleLocked = !item.evaluationWindow?.hasEnded;
+  const statusLabel = isScheduleLocked
+    ? item.evaluationWindow.availability === "ongoing"
+      ? `Ends ${item.evaluationWindow.opensAtTime || item.endTime}`
+      : `Starts ${item.startTime}`
+    : item.evaluationStatus === "completed"
+    ? "Submitted"
+    : item.evaluationStatus === "draft"
+    ? "Draft saved"
+    : "Waiting for marks";
 
   return (
-    <button
-      type="button"
-      onClick={onSelect}
-      className="group bg-white border border-border/80 hover:border-primary/40 rounded-[28px] p-5 sm:p-6 text-left flex flex-col justify-between gap-4 shadow-xs hover:shadow-md transition-all cursor-pointer w-full"
-    >
-      <div className="space-y-3 w-full">
-        <div className="flex items-center justify-between gap-2">
-          <span
-            className={cn(
-              "inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold border",
-              catStyle.badge
-            )}
-          >
-            <CategoryIcon className="size-3.5" />
-            <span>{formatScheduledCategoryLabel(item.category)}</span>
-          </span>
-
-          {isScheduleLocked ? (
-            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-[#EBF3FE] text-[#184880] border border-[#DDE8F8]">
-              <Lock className="size-3" />
-              <span>
-                {item.evaluationWindow.availability === "ongoing"
-                  ? `Ends ${item.evaluationWindow.opensAtTime || item.endTime}`
-                  : `Starts ${item.startTime}`}
-              </span>
-            </span>
-          ) : item.evaluationStatus === "completed" ? (
-            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
-              <CheckCircle2 className="size-3" />
-              <span>Submitted</span>
-            </span>
-          ) : item.evaluationStatus === "draft" ? (
-            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-amber-50 text-amber-700 border border-amber-200">
-              <Clock className="size-3" />
-              <span>Draft Saved</span>
-            </span>
-          ) : (
-            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-secondary text-muted-foreground border border-border/60">
-              <span>Ready</span>
-            </span>
-          )}
-        </div>
-
-        <div className="space-y-1">
-          <h3 className="text-base font-extrabold text-foreground leading-snug group-hover:text-primary transition-colors line-clamp-2">
-            {item.title}
-          </h3>
-          <p className="text-xs font-semibold text-muted-foreground truncate">{item.subject}</p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground pt-1">
-          <span className="inline-flex items-center gap-1 font-semibold text-foreground/80">
-            <Clock className="size-3.5 text-primary" />
-            <span>
-              {item.startTime} – {item.endTime}
-            </span>
-          </span>
-          <span className="font-semibold text-foreground/80">
-            {item.totalMarks} Marks (Pass {item.passMark})
-          </span>
-          {item.classNames.length > 0 && (
-            <span className="truncate max-w-[200px]">{item.classNames.join(", ")}</span>
-          )}
-        </div>
-
+    <div className="bg-background border border-border rounded-2xl p-5 flex flex-col justify-between gap-4 card-themed">
+      <div className="space-y-1.5">
+        <h2 className="text-base font-bold text-foreground break-words">
+          {item.title}
+        </h2>
+        <p className="text-sm text-muted-foreground break-words">
+          {[
+            formatScheduledCategoryLabel(item.category),
+            item.subject,
+            `${item.startTime}–${item.endTime}`,
+          ]
+            .filter(Boolean)
+            .join(" · ")}
+        </p>
+        <p className="text-xs text-muted-foreground break-words">
+          {[
+            statusLabel,
+            `${item.evaluatedCount}/${item.expectedCount} graded`,
+            `${item.totalMarks} marks (pass ${item.passMark})`,
+            item.classNames.length > 0 ? item.classNames.join(", ") : null,
+          ]
+            .filter(Boolean)
+            .join(" · ")}
+        </p>
         {isScheduleLocked && (
-          <p className="text-[11px] font-semibold text-[#184880] bg-[#EBF3FE] border border-[#DDE8F8] px-3 py-1.5 rounded-xl">
+          <p className="text-xs font-medium text-primary pt-1">
             {item.evaluationWindow.availability === "ongoing"
-              ? `In progress — marks open after ${item.evaluationWindow.opensAtTime || item.endTime}`
-              : `Marks open after exam finishes at ${item.evaluationWindow.opensAtTime || item.endTime}`}
+              ? `In progress — marks open after ${item.evaluationWindow.opensAtTime || item.endTime}.`
+              : `Marks open after ${item.evaluationWindow.opensAtTime || item.endTime}.`}
           </p>
         )}
       </div>
 
-      <div className="w-full space-y-2.5 pt-3 border-t border-border/50">
-        <div className="h-1.5 w-full bg-[#DDE8F8] rounded-full overflow-hidden">
-          <div
-            className="h-full bg-[#184880] rounded-full transition-all duration-300"
-            style={{ width: `${progressPct}%` }}
-          />
-        </div>
-
-        <div className="flex items-center justify-between gap-2 text-xs">
-          <span className="font-bold text-muted-foreground tabular-nums">
-            {item.evaluatedCount}/{item.expectedCount} students graded
-          </span>
-          <span className="inline-flex items-center gap-1 font-extrabold text-primary group-hover:translate-x-0.5 transition-transform">
-            <span>
-              {isScheduleLocked
-                ? "Locked"
-                : item.evaluationStatus === "completed"
-                ? "View Marks"
-                : "Enter Marks"}
-            </span>
-            <ArrowRight className="size-3.5" />
-          </span>
-        </div>
+      <div className="mt-auto flex flex-wrap items-center gap-x-4 gap-y-1.5 border-t border-border pt-3 text-sm">
+        <button
+          type="button"
+          onClick={onSelect}
+          className={cn(
+            "inline-flex min-h-9 items-center rounded-lg text-sm font-semibold hover:underline cursor-pointer",
+            isScheduleLocked || item.evaluationStatus === "completed"
+              ? "text-foreground hover:text-primary"
+              : "text-primary"
+          )}
+        >
+          {isScheduleLocked
+            ? "View"
+            : item.evaluationStatus === "completed"
+            ? "Results"
+            : "Enter marks"}
+        </button>
       </div>
-    </button>
+    </div>
   );
 }
 
@@ -420,8 +375,8 @@ function StaffMarksEvaluationSheet({
 
   return (
     <div className="space-y-5 animate-in fade-in duration-200">
-      <section className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
-        <div className="lg:col-span-8 bg-white border border-border/80 rounded-[28px] p-6 sm:p-7 flex flex-col justify-between gap-5 shadow-xs">
+      <section className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
+        <div className="lg:col-span-8 bg-card border border-border rounded-2xl p-5 sm:p-6 flex flex-col justify-between gap-5">
           <div className="space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <button
@@ -475,7 +430,7 @@ function StaffMarksEvaluationSheet({
                 type="button"
                 onClick={handleAttemptSubmit}
                 disabled={!canEvaluate || isLocked || saveMutation.isPending || entries.length === 0}
-                className="rounded-full h-10 px-5 text-xs font-bold gap-1.5 bg-[#184880] hover:bg-[#184880]/95 text-white"
+                className="rounded-full h-10 px-5 text-xs font-bold gap-1.5"
               >
                 {isLockedBySchedule ? <Lock className="size-3.5" /> : <Send className="size-3.5" />}
                 <span>
@@ -490,55 +445,53 @@ function StaffMarksEvaluationSheet({
           </div>
         </div>
 
-        <div className="lg:col-span-4 bg-[#184880] text-white rounded-[28px] p-6 flex flex-col justify-between shadow-sm">
+        <div className="lg:col-span-4 bg-primary text-primary-foreground rounded-2xl p-5 sm:p-6 flex flex-col justify-between gap-4">
           <div>
             <div className="flex items-center justify-between pb-3">
-              <span className="px-3 py-1 rounded-full bg-white/15 border border-white/20 text-[11px] font-extrabold tracking-wide">
+              <span className="px-2.5 py-0.5 rounded-full bg-primary-foreground/15 text-[11px] font-semibold tracking-wide">
                 {isLockedBySchedule
                   ? "LOCKED"
                   : isAlreadyEvaluated
                   ? "SUBMITTED"
                   : "GRADING"}
               </span>
-              <span className="text-xs font-bold text-white/80 tabular-nums">
+              <span className="text-xs font-medium text-primary-foreground/80 tabular-nums">
                 {entries.length} Students
               </span>
             </div>
-            <p className="text-3xl font-black tabular-nums mt-1">{avgPct}% Avg</p>
-            <p className="text-xs text-white/80 font-medium mt-0.5">
+            <p className="text-3xl font-bold tabular-nums mt-1">{avgPct}% Avg</p>
+            <p className="text-xs text-primary-foreground/80 mt-0.5">
               {passingCount} passing out of {presentCount} present
             </p>
           </div>
 
-          <div className="grid grid-cols-3 gap-2 pt-4 mt-4 border-t border-white/15 text-center">
-            <div className="bg-white/10 rounded-2xl py-2 px-1">
-              <p className="text-sm font-black tabular-nums">{entries.length}</p>
-              <p className="text-[10px] text-white/80 font-semibold">Total</p>
+          <div className="grid grid-cols-3 gap-2 pt-4 mt-4 border-t border-primary-foreground/20 text-center">
+            <div className="bg-primary-foreground/10 rounded-xl py-2 px-1">
+              <p className="text-sm font-bold tabular-nums">{entries.length}</p>
+              <p className="text-[10px] text-primary-foreground/80 font-medium">Total</p>
             </div>
-            <div className="bg-white/10 rounded-2xl py-2 px-1">
-              <p className="text-sm font-black tabular-nums">{presentCount}</p>
-              <p className="text-[10px] text-white/80 font-semibold">Present</p>
+            <div className="bg-primary-foreground/10 rounded-xl py-2 px-1">
+              <p className="text-sm font-bold tabular-nums">{presentCount}</p>
+              <p className="text-[10px] text-primary-foreground/80 font-medium">Present</p>
             </div>
-            <div className="bg-white/10 rounded-2xl py-2 px-1">
-              <p className="text-sm font-black tabular-nums">{absentCount}</p>
-              <p className="text-[10px] text-white/80 font-semibold">Absent</p>
+            <div className="bg-primary-foreground/10 rounded-xl py-2 px-1">
+              <p className="text-sm font-bold tabular-nums">{absentCount}</p>
+              <p className="text-[10px] text-primary-foreground/80 font-medium">Absent</p>
             </div>
           </div>
         </div>
       </section>
 
       {isLockedBySchedule && evaluationWindow && (
-        <div className="p-4 sm:p-5 rounded-[24px] bg-[#EBF3FE] border border-[#DDE8F8] text-[#184880] flex items-start gap-3.5 shadow-2xs">
-          <div className="size-10 rounded-2xl bg-white border border-[#DDE8F8] flex items-center justify-center shrink-0 mt-0.5">
-            <Clock className="size-5 text-[#184880]" />
-          </div>
+        <div className="p-4 rounded-2xl bg-secondary border border-border text-foreground flex items-start gap-3">
+          <Clock aria-hidden="true" className="size-5 text-primary shrink-0 mt-0.5" />
           <div className="space-y-1">
-            <p className="font-extrabold text-sm">
+            <p className="font-bold text-sm">
               {evaluationWindow.availability === "ongoing"
-                ? "Assessment Currently In Progress — Marks Entry Locked"
-                : "Marks Entry Opens After This Assessment Ends"}
+                ? "Assessment in progress — marks locked"
+                : "Marks open after this assessment ends"}
             </p>
-            <p className="text-xs text-[#184880]/90 leading-relaxed">
+            <p className="text-xs text-muted-foreground leading-relaxed">
               {evaluationWindow.message}
             </p>
           </div>
@@ -546,16 +499,16 @@ function StaffMarksEvaluationSheet({
       )}
 
       {!isLockedBySchedule && isAlreadyEvaluated && (
-        <div className="p-4 rounded-[22px] bg-amber-50 border border-amber-200 text-amber-900 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+        <div className="p-4 rounded-2xl bg-warm-surface border border-border text-warm flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <CheckCircle2 className="size-5 shrink-0 text-amber-600" />
+            <CheckCircle2 className="size-5 shrink-0 text-warm" />
             <div>
-              <p className="font-extrabold text-sm">Marks Already Submitted</p>
-              <p className="text-xs text-amber-800/90 mt-0.5">
-                Marks have been finalized for this assessment.{" "}
+              <p className="font-bold text-sm">Marks already submitted</p>
+              <p className="text-xs text-foreground/80 mt-0.5">
+                Marks have been finalized.{" "}
                 {canEditSubmitted
-                  ? "Use Unlock to Edit if you have permission to update marks."
-                  : "Contact your instructor or administrator to modify finalized marks."}
+                  ? "Use Unlock to edit if you need to update marks."
+                  : "Contact an instructor or admin to modify finalized marks."}
               </p>
             </div>
           </div>
@@ -565,7 +518,7 @@ function StaffMarksEvaluationSheet({
               variant="outline"
               size="sm"
               onClick={() => setIsUnlockEditing((prev) => !prev)}
-              className="rounded-full text-xs font-bold border-amber-300 bg-white hover:bg-amber-100 shrink-0 gap-1.5"
+              className="rounded-full text-xs font-semibold shrink-0 gap-1.5"
             >
               {isUnlockEditing ? (
                 <>
@@ -580,14 +533,14 @@ function StaffMarksEvaluationSheet({
               )}
             </Button>
           ) : (
-            <span className="text-xs font-bold text-amber-700 px-3 py-1 bg-amber-100 rounded-full shrink-0">
+            <span className="text-xs font-semibold text-warm px-3 py-1 bg-background border border-border rounded-full shrink-0">
               Read Only
             </span>
           )}
         </div>
       )}
 
-      <section className="bg-white border border-border/80 rounded-[28px] p-5 sm:p-7 shadow-xs space-y-4">
+      <section className="bg-card border border-border rounded-2xl p-5 sm:p-6 space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-border/50">
           <div>
             <h3 className="font-extrabold text-base text-foreground">Marks Entry Grid</h3>
@@ -659,10 +612,10 @@ function StaffMarksEvaluationSheet({
                           onClick={() => handleToggleAbsent(entry)}
                           disabled={!canEvaluate || isLocked}
                           className={cn(
-                            "px-3 py-1 rounded-full text-xs font-bold cursor-pointer transition-all",
+                            "px-3 py-1 rounded-full text-xs font-semibold cursor-pointer transition-colors",
                             isAbsent
-                              ? "bg-rose-50 text-rose-700 border border-rose-200"
-                              : "bg-emerald-50 text-emerald-700 border border-emerald-200",
+                              ? "bg-destructive/10 text-destructive border border-destructive/30"
+                              : "bg-success-surface text-success border border-border",
                             (!canEvaluate || isLocked) && "opacity-70 cursor-not-allowed"
                           )}
                         >
@@ -684,7 +637,7 @@ function StaffMarksEvaluationSheet({
                           onKeyDown={(e) => handleKeyDown(e, idx)}
                           className={cn(
                             "w-26 text-center rounded-full h-9 tabular-nums font-bold",
-                            isInvalid && "border-rose-500 bg-rose-50 text-rose-600 focus:ring-rose-500"
+                            isInvalid && "border-destructive bg-destructive/5 text-destructive focus:ring-destructive"
                           )}
                         />
                       </td>
@@ -692,7 +645,7 @@ function StaffMarksEvaluationSheet({
                         {entry.percentage}%
                       </td>
                       <td className="py-3.5 text-center">
-                        <span className="inline-flex items-center justify-center size-8 rounded-full bg-[#EBF3FE] text-[#184880] font-extrabold text-xs">
+                        <span className="inline-flex items-center justify-center size-8 rounded-full bg-secondary text-primary font-bold text-xs">
                           {entry.grade}
                         </span>
                       </td>
@@ -781,11 +734,11 @@ export function StaffEvaluateMarksView() {
 
   if (!hasAccess) {
     return (
-      <div className="bg-white border border-border/80 rounded-[28px] p-10 text-center space-y-3 shadow-xs">
-        <ClipboardList className="size-12 mx-auto text-muted-foreground/40" />
-        <h3 className="text-lg font-extrabold text-foreground">Marks Evaluation Restricted</h3>
+      <div className="bg-card border border-border rounded-2xl p-8 text-center space-y-2">
+        <ClipboardList className="size-10 mx-auto text-muted-foreground" />
+        <h3 className="text-lg font-bold text-foreground">Marks evaluation restricted</h3>
         <p className="text-sm text-muted-foreground max-w-md mx-auto">
-          You do not currently have permission to evaluate marks. Ask your instructor or administrator to grant evaluation access.
+          You don’t have permission to evaluate marks. Ask an admin to grant access.
         </p>
       </div>
     );
@@ -849,13 +802,13 @@ export function StaffEvaluateMarksView() {
         {!selectedDate || isLoading ? (
           <DataLoader text="Loading assigned assessments for this date..." minHeight="min-h-[260px]" />
         ) : evaluations.length === 0 ? (
-          <div className="bg-white border border-border/80 rounded-[28px] p-12 text-center space-y-3 shadow-xs">
-            <ClipboardList className="size-11 mx-auto text-primary/40" />
-            <h3 className="text-base font-extrabold text-foreground">
-              No Assigned Evaluations on {formatReadableDate(selectedDate)}
+          <div className="bg-card border border-border rounded-2xl p-10 text-center space-y-3">
+            <ClipboardList className="size-10 mx-auto text-muted-foreground" />
+            <h3 className="text-base font-bold text-foreground">
+              No assigned evaluations on {formatReadableDate(selectedDate)}
             </h3>
             <p className="text-xs text-muted-foreground max-w-md mx-auto">
-              You have no exams, tests, papers, or assignments scheduled on this date for mark evaluation. Use the date controls above to check another date.
+              Use the date controls above to check another date.
             </p>
             {todayDate && selectedDate !== todayDate && (
               <div className="pt-1">
@@ -863,7 +816,7 @@ export function StaffEvaluateMarksView() {
                   type="button"
                   variant="outline"
                   onClick={() => handleDateChange(todayDate)}
-                  className="rounded-full h-9 px-4 text-xs font-bold"
+                  className="rounded-full h-9 px-4 text-xs font-semibold"
                 >
                   Back to Today
                 </Button>
@@ -871,8 +824,8 @@ export function StaffEvaluateMarksView() {
             )}
           </div>
         ) : visibleEvaluations.length === 0 ? (
-          <div className="bg-white border border-border/80 rounded-[28px] p-10 text-center space-y-2 shadow-xs">
-            <p className="text-sm font-extrabold text-foreground">No Matching Assessments</p>
+          <div className="bg-card border border-border rounded-2xl p-8 text-center space-y-1.5">
+            <p className="text-sm font-bold text-foreground">No matching assessments</p>
             <p className="text-xs text-muted-foreground">
               No assessments match this category on {formatReadableDate(selectedDate)}.
             </p>

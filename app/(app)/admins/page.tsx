@@ -1,5 +1,7 @@
 "use client";
 
+import { useAuth } from "@/hooks/useAuth";
+
 import * as React from "react";
 import { DataTable } from "@/components/shared/DataTable";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
@@ -15,16 +17,25 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { ColumnDef } from "@tanstack/react-table";
-import { Plus, KeyRound, Trash2, Edit, Copy, Check, ShieldAlert, ShieldCheck, Shield } from "lucide-react";
+import { Plus, Copy, Check } from "lucide-react";
 import { toast } from "sonner";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
-  AdminAssetTiles,
   AdminFilterSelect,
   AdminStatusPill,
   AdminSurface,
   AdminToolbar,
 } from "@/components/admin/AdminUI";
+import {
+  TeacherHeading,
+  TeacherPagination,
+  TeacherViewSwitch,
+  teacherAction,
+  teacherActionDelete,
+  teacherCard,
+  teacherCardFooter,
+  teacherSuccess,
+} from "@/components/teacher/TeacherUI";
 
 interface AdminRecord {
   id: string;
@@ -38,10 +49,18 @@ interface AdminRecord {
 }
 
 export default function AdminsPage() {
+  const { user, hasPermission } = useAuth();
+  if (!user) return <p role="status" className="text-sm text-muted-foreground">Loading…</p>;
+  if (!hasPermission("admins.view")) return <p className="text-sm text-muted-foreground">You don’t have access to this page.</p>;
+  return <AdminsPageContent />;
+}
+
+function AdminsPageContent() {
   const queryClient = useQueryClient();
   const [search, setSearch] = React.useState("");
   const [statusFilter, setStatusFilter] = React.useState("");
   const [page, setPage] = React.useState(1);
+  const [viewMode, setViewMode] = React.useState<"cards" | "table">("cards");
 
   const [createOpen, setCreateOpen] = React.useState(false);
   const [editAdmin, setEditAdmin] = React.useState<AdminRecord | null>(null);
@@ -201,22 +220,22 @@ export default function AdminsPage() {
       cell: ({ row }) => {
         const isSuper = row.original.role === "super_admin";
         return (
-          <div className="flex items-center gap-1.5">
+          <div className="flex flex-wrap items-center gap-3">
             <Can permission="admins.update">
-              <Button variant="outline" size="icon-sm" onClick={() => handleOpenEdit(row.original)} aria-label="Edit">
-                <Edit className="size-3.5" />
-              </Button>
+              <button type="button" onClick={() => handleOpenEdit(row.original)} className={teacherAction}>
+                Edit
+              </button>
             </Can>
             <Can permission="admins.resetPassword">
-              <Button variant="outline" size="icon-sm" onClick={() => setResetId(row.original.id)} aria-label="Reset Password">
-                <KeyRound className="size-3.5" />
-              </Button>
+              <button type="button" onClick={() => setResetId(row.original.id)} className={teacherAction}>
+                Reset password
+              </button>
             </Can>
             {!isSuper && (
               <Can permission="admins.delete">
-                <Button variant="outline" size="icon-sm" onClick={() => setDeleteId(row.original.id)} className="text-rose-600" aria-label="Delete">
-                  <Trash2 className="size-3.5" />
-                </Button>
+                <button type="button" onClick={() => setDeleteId(row.original.id)} className={teacherActionDelete}>
+                  Delete
+                </button>
               </Can>
             )}
           </div>
@@ -226,14 +245,24 @@ export default function AdminsPage() {
   ];
 
   return (
-    <div className="space-y-6 animate-in fade-in duration-200">
-      <AdminAssetTiles
-        columns={3}
-        items={[
-          { label: "Total Admins", value: meta.total, icon: ShieldAlert, badge: "Registered", tone: 1 },
-          { label: "Active", value: admins.filter((a) => a.status === "active").length, icon: ShieldCheck, badge: "Online", tone: 2 },
-          { label: "Super Admins", value: admins.filter((a) => a.role === "super_admin").length, icon: Shield, badge: "Root access", tone: 3 },
-        ]}
+    <div className="space-y-5">
+      <TeacherHeading
+        title="Admins"
+        action={
+          <Can permission="admins.create">
+            <button
+              type="button"
+              onClick={() => {
+                resetForm();
+                setCreateOpen(true);
+              }}
+              className={teacherSuccess}
+            >
+              <Plus aria-hidden="true" className="size-4" />
+              <span>Add admin</span>
+            </button>
+          </Can>
+        }
       />
 
       <AdminToolbar
@@ -242,7 +271,7 @@ export default function AdminsPage() {
           setSearch(val);
           setPage(1);
         }}
-        searchPlaceholder="Search administrators..."
+        searchPlaceholder="Find an admin"
         filters={
           <AdminFilterSelect
             value={statusFilter}
@@ -251,59 +280,94 @@ export default function AdminsPage() {
               setPage(1);
             }}
           >
-            <option value="">All Status</option>
+            <option value="">All statuses</option>
             <option value="active">Active</option>
             <option value="disabled">Disabled</option>
           </AdminFilterSelect>
         }
-        actions={
-          <Can permission="admins.create">
-            <Button
-              onClick={() => {
-                resetForm();
-                setCreateOpen(true);
-              }}
-              className="rounded-full h-10 px-5 text-xs font-bold gap-1.5"
-            >
-              <Plus className="size-4" />
-              <span>Add Admin</span>
-            </Button>
-          </Can>
-        }
+        actions={<TeacherViewSwitch value={viewMode} onChange={setViewMode} />}
       />
 
-      <AdminSurface className="p-2 sm:p-4">
-        <DataTable
-          columns={columns}
-          data={admins}
-          loading={isLoading}
-          pageCount={meta.totalPages}
-          currentPage={page}
-          onPageChange={setPage}
-          emptyMessage="No administrators found."
-          mobileCardRender={(a) => (
-            <div className="space-y-2.5 text-xs">
-              <div className="flex items-center justify-between">
-                <span className="font-bold text-foreground">{a.name}</span>
-                <AdminStatusPill label={a.role.replace(/_/g, " ")} />
+      {viewMode === "cards" ? (
+        isLoading ? (
+          <p role="status" className="text-sm text-muted-foreground">Loading admins…</p>
+        ) : admins.length === 0 ? (
+          <p className="rounded-2xl border bg-card p-5 text-sm text-muted-foreground">No administrators found.</p>
+        ) : (
+        <div className="space-y-4">
+          <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {admins.map((a) => {
+              const roleLabel = a.role === "super_admin" ? "Super Admin" : "Admin";
+              return (
+                <li key={a.id} className={teacherCard}>
+                  <div>
+                    <h2 className="text-base font-bold break-words">{a.name}</h2>
+                    <p className="mt-1 text-sm text-muted-foreground break-words">
+                      {[roleLabel, `@${a.username}`, a.status !== "active" ? a.status : null].filter(Boolean).join(" · ")}
+                    </p>
+                    {(a.email || a.phone) && (
+                      <p className="mt-1 text-xs text-muted-foreground break-words">
+                        {[a.email, a.phone].filter(Boolean).join(" · ")}
+                      </p>
+                    )}
+                  </div>
+                  <div className={teacherCardFooter}>
+                    <Can permission="admins.update">
+                      <button type="button" onClick={() => handleOpenEdit(a)} className={teacherAction}>
+                        Edit
+                      </button>
+                    </Can>
+                    <Can permission="admins.resetPassword">
+                      <button type="button" onClick={() => setResetId(a.id)} className={teacherAction}>
+                        Reset password
+                      </button>
+                    </Can>
+                    {a.role !== "super_admin" && (
+                      <Can permission="admins.delete">
+                        <button type="button" onClick={() => setDeleteId(a.id)} className={teacherActionDelete}>
+                          Delete
+                        </button>
+                      </Can>
+                    )}
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+          <TeacherPagination page={page} totalPages={meta.totalPages} onPageChange={setPage} />
+        </div>
+        )
+      ) : (
+        <AdminSurface className="p-2 sm:p-4">
+          <DataTable
+            columns={columns}
+            data={admins}
+            loading={isLoading}
+            pageCount={meta.totalPages}
+            currentPage={page}
+            onPageChange={setPage}
+            emptyMessage="No administrators found."
+            mobileCardRender={(a) => (
+              <div className="space-y-2 text-sm">
+                <div className="font-bold break-words">{a.name}</div>
+                <div className="text-xs text-muted-foreground">{[a.role.replace(/_/g, " "), `@${a.username}`, a.email].filter(Boolean).join(" · ")}</div>
+                <div className="flex flex-wrap gap-3 border-t pt-2">
+                  <Can permission="admins.update"><button type="button" className={teacherAction} onClick={() => handleOpenEdit(a)}>Edit</button></Can>
+                  <Can permission="admins.resetPassword"><button type="button" className={teacherAction} onClick={() => setResetId(a.id)}>Reset password</button></Can>
+                  {a.role !== "super_admin" && (
+                    <Can permission="admins.delete"><button type="button" className={teacherActionDelete} onClick={() => setDeleteId(a.id)}>Delete</button></Can>
+                  )}
+                </div>
               </div>
-              <div className="text-muted-foreground">{a.email || a.phone || "—"}</div>
-              <div className="flex justify-end gap-2 pt-2 border-t border-border">
-                <Can permission="admins.update"><Button variant="outline" size="sm" onClick={() => handleOpenEdit(a)}>Edit</Button></Can>
-                <Can permission="admins.resetPassword"><Button variant="outline" size="sm" onClick={() => setResetId(a.id)}>Reset</Button></Can>
-                {a.role !== "super_admin" && (
-                  <Can permission="admins.delete"><Button variant="outline" size="sm" onClick={() => setDeleteId(a.id)}>Delete</Button></Can>
-                )}
-              </div>
-            </div>
-          )}
-        />
-      </AdminSurface>
+            )}
+          />
+        </AdminSurface>
+      )}
 
       <Dialog open={createOpen} onOpenChange={setCreateOpen}>
         <DialogContent className="max-w-md rounded-3xl p-6">
           <DialogHeader>
-            <DialogTitle className="text-lg font-bold">Add Administrator</DialogTitle>
+            <DialogTitle className="text-lg font-bold">Add administrator</DialogTitle>
             <DialogDescription className="text-xs">A temporary password is generated automatically.</DialogDescription>
           </DialogHeader>
           <div className="space-y-3 py-2 text-xs">
@@ -328,8 +392,8 @@ export default function AdminsPage() {
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setCreateOpen(false)} className="rounded-full h-10 text-xs">Cancel</Button>
-            <Button onClick={() => createMutation.mutate()} disabled={!name || !username || createMutation.isPending} className="rounded-full h-10 px-5 text-xs">
-              {createMutation.isPending ? "Adding..." : "Add Admin"}
+            <Button variant="success" onClick={() => createMutation.mutate()} disabled={!name || !username || createMutation.isPending} className="rounded-full h-10 px-5 text-xs">
+              {createMutation.isPending ? "Adding…" : "Add admin"}
             </Button>
           </DialogFooter>
         </DialogContent>

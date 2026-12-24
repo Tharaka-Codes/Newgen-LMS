@@ -1,15 +1,7 @@
 "use client";
 
-import * as React from "react";
-import {
-  Sheet,
-  SheetContent,
-  SheetHeader,
-  SheetTitle,
-  SheetDescription,
-  SheetFooter,
-} from "@/components/ui/sheet";
-import { Award, Calendar, BookOpen, CheckCircle2 } from "lucide-react";
+import { StudentDetail } from "./StudentDetail";
+import { studentDate } from "./StudentUI";
 
 export interface StudentMarkItem {
   id: string;
@@ -23,113 +15,63 @@ export interface StudentMarkItem {
   percentage: number;
   grade: string;
   attendanceStatus: string;
+  evaluatedBy?: string;
   remarks?: string;
 }
 
-interface MarkDetailSheetProps {
+export function MarkDetailSheet({ mark, open, onOpenChange }: {
   mark: StudentMarkItem | null;
   open: boolean;
   onOpenChange: (open: boolean) => void;
-}
-
-export function MarkDetailSheet({
-  mark,
-  open,
-  onOpenChange,
-}: MarkDetailSheetProps) {
+}) {
   if (!mark) return null;
-
-  let feedbackBadge = "Good effort!";
-  if (mark.percentage >= 85) feedbackBadge = "🌟 Outstanding Result!";
-  else if (mark.percentage >= 70) feedbackBadge = "✨ Well Done!";
-  else if (mark.percentage >= 50) feedbackBadge = "👍 Good Progress!";
-  else feedbackBadge = "💪 You can do it!";
+  const isAbsent = mark.attendanceStatus === "absent";
 
   return (
-    <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent
-        side="bottom"
-        className="sm:max-w-xl mx-auto rounded-t-3xl bg-card text-foreground border-t border-border p-6 sm:p-8"
-      >
-        <SheetHeader className="text-left space-y-1.5">
-          <div className="flex items-center gap-2 text-primary font-bold text-xs uppercase tracking-wider">
-            <Award className="size-4" />
-            <span>{feedbackBadge}</span>
-          </div>
-          <SheetTitle className="text-2xl font-black tracking-tight text-foreground">
-            {mark.title}
-          </SheetTitle>
-          <SheetDescription className="text-xs sm:text-sm text-muted-foreground flex items-center gap-2">
-            <BookOpen className="size-3.5 text-muted-foreground" />
-            <span>{mark.subject}</span>
-            <span>•</span>
-            <Calendar className="size-3.5 text-muted-foreground" />
-            <span>{mark.date}</span>
-          </SheetDescription>
-        </SheetHeader>
-
-        {/* Big Score Box (Clean Light Blue) */}
-        <div className="my-5 p-5 rounded-3xl bg-secondary border border-border flex items-center justify-between">
-          <div>
-            <span className="text-[11px] uppercase font-bold text-primary tracking-wider block">
-              Your Mark
-            </span>
-            <div className="text-3xl sm:text-4xl font-black text-foreground tabular-nums pt-1">
-              {mark.score}{" "}
-              <span className="text-xl font-normal text-muted-foreground">
-                / {mark.totalMarks}
-              </span>
-            </div>
-          </div>
-          <div className="text-right">
-            <div className="text-2xl sm:text-3xl font-black text-primary tabular-nums">
-              {mark.percentage}%
-            </div>
-            <span className="text-xs font-bold text-primary">
-              Grade {mark.grade}
-            </span>
-          </div>
-        </div>
-
-        {/* Details & Remarks */}
-        <div className="space-y-3">
-          <div className="flex items-center justify-between py-2 border-b border-border text-sm">
-            <span className="text-muted-foreground">Assessment Type</span>
-            <span className="font-bold text-foreground capitalize">
-              {mark.type.replace("_", " ")}
-            </span>
-          </div>
-
-          <div className="flex items-center justify-between py-2 border-b border-border text-sm">
-            <span className="text-muted-foreground">Attendance</span>
-            <span className="font-bold text-foreground capitalize flex items-center gap-1.5">
-              <CheckCircle2 className="size-4 text-emerald-600" />
-              {mark.attendanceStatus}
-            </span>
-          </div>
-
-          {mark.remarks && (
-            <div className="pt-2">
-              <span className="text-xs font-bold text-muted-foreground block mb-1">
-                Teacher&apos;s Note
-              </span>
-              <div className="p-3.5 rounded-2xl bg-secondary/60 border border-border text-foreground italic text-xs leading-relaxed">
-                &ldquo;{mark.remarks}&rdquo;
-              </div>
-            </div>
+    <StudentDetail title={mark.title} description={[mark.subject, studentDate(mark.date)].filter(Boolean).join(" · ")} open={open} onOpenChange={onOpenChange}>
+      <div className="rounded-2xl bg-secondary p-4 sm:p-5">
+        <p className="text-xs font-semibold uppercase tracking-wide text-secondary-foreground">Result</p>
+        <p className="mt-1 text-2xl sm:text-3xl font-bold text-primary tabular-nums">
+          {isAbsent ? "Absent" : (
+            <>
+              {mark.score} <span className="text-lg font-medium">/ {mark.totalMarks}</span>
+              {Number.isFinite(mark.percentage) ? <span className="ml-2 text-base font-semibold text-secondary-foreground">({mark.percentage}%)</span> : null}
+            </>
           )}
+        </p>
+      </div>
+      <dl className="mt-4 divide-y text-sm">
+        {mark.grade && !isAbsent && (
+          <div className="flex justify-between gap-4 py-2.5">
+            <dt className="text-muted-foreground">Grade</dt>
+            <dd className="font-semibold text-right">{mark.grade}</dd>
+          </div>
+        )}
+        {mark.class && (
+          <div className="flex justify-between gap-4 py-2.5">
+            <dt className="text-muted-foreground">Class</dt>
+            <dd className="font-medium text-right break-words">{mark.class}</dd>
+          </div>
+        )}
+        {mark.attendanceStatus && (
+          <div className="flex justify-between gap-4 py-2.5">
+            <dt className="text-muted-foreground">Attendance</dt>
+            <dd className="font-medium text-right capitalize">{mark.attendanceStatus}</dd>
+          </div>
+        )}
+        {mark.evaluatedBy && (
+          <div className="flex justify-between gap-4 py-2.5">
+            <dt className="text-muted-foreground">Evaluator</dt>
+            <dd className="font-medium text-right break-words">{mark.evaluatedBy}</dd>
+          </div>
+        )}
+      </dl>
+      {mark.remarks && (
+        <div className="mt-4 rounded-xl border bg-card p-4 text-sm">
+          <h3 className="font-semibold">Remarks</h3>
+          <p className="mt-1 leading-relaxed break-words whitespace-pre-wrap text-muted-foreground">{mark.remarks}</p>
         </div>
-
-        <SheetFooter className="mt-6">
-          <button
-            type="button"
-            onClick={() => onOpenChange(false)}
-            className="w-full h-11 rounded-full text-sm font-bold bg-primary hover:bg-primary/90 text-primary-foreground shadow-sm transition-all cursor-pointer"
-          >
-            Close
-          </button>
-        </SheetFooter>
-      </SheetContent>
-    </Sheet>
+      )}
+    </StudentDetail>
   );
 }

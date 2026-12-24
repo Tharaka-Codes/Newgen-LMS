@@ -107,24 +107,24 @@ export function ScoreHistoryLineChart({
         {isLoading ? (
           <Skeleton className="w-full h-full rounded-2xl" />
         ) : points.length === 0 ? (
-          <div className="flex items-center justify-center h-full text-slate-400 text-xs">
+          <div className="flex items-center justify-center h-full text-muted-foreground text-xs">
             Not enough score history recorded yet.
           </div>
         ) : (
           <ResponsiveContainer width="100%" height="100%">
             <LineChart data={points} margin={{ top: 15, right: 15, left: -10, bottom: 20 }}>
-              <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" vertical={false} />
+              <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
               <XAxis
                 dataKey="displayDate"
-                tick={{ fill: "#64748B", fontSize: 11, fontWeight: 500 }}
+                tick={{ fill: "var(--muted-foreground)", fontSize: 11, fontWeight: 500 }}
                 tickLine={false}
-                axisLine={{ stroke: "#E2E8F0" }}
+                axisLine={{ stroke: "var(--border)" }}
                 dy={8}
               />
               <YAxis
                 domain={[0, 100]}
                 ticks={[0, 25, 50, 75, 100]}
-                tick={{ fill: "#64748B", fontSize: 11, fontWeight: 500 }}
+                tick={{ fill: "var(--muted-foreground)", fontSize: 11, fontWeight: 500 }}
                 tickLine={false}
                 axisLine={false}
                 dx={-5}
@@ -156,7 +156,7 @@ export function ScoreHistoryLineChart({
               <Line
                 type="monotone"
                 dataKey="score"
-                stroke="#184880"
+                stroke="var(--primary)"
                 strokeWidth={2.5}
                 dot={(props: { cx?: number; cy?: number; payload?: ScoreHistoryPoint }) => {
                   const { cx, cy, payload } = props;
@@ -167,16 +167,16 @@ export function ScoreHistoryLineChart({
                       cx={cx}
                       cy={cy}
                       r={payload.hasEvent ? 5 : 3.5}
-                      fill="#184880"
-                      stroke="#FFFFFF"
+                      fill="var(--primary)"
+                      stroke="var(--background)"
                       strokeWidth={2}
                     />
                   );
                 }}
                 activeDot={{
                   r: 6,
-                  fill: "#184880",
-                  stroke: "#FFFFFF",
+                  fill: "var(--primary)",
+                  stroke: "var(--background)",
                   strokeWidth: 2,
                 }}
               />
@@ -187,7 +187,7 @@ export function ScoreHistoryLineChart({
 
       {/* Summary Sentence */}
       {history && (
-        <div className="pt-2 text-xs font-semibold text-slate-600">
+        <div className="pt-2 text-xs font-semibold text-muted-foreground">
           <span>{history.summarySentence}</span>
         </div>
       )}

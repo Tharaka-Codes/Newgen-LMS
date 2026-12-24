@@ -6,15 +6,16 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { toast } from "sonner";
-import { Save, Sliders, Award, Layers } from "lucide-react";
-import { AdminAssetTiles, AdminSectionHeader, AdminSurface } from "@/components/admin/AdminUI";
+import { Save } from "lucide-react";
+import { AdminSectionHeader, AdminSurface } from "@/components/admin/AdminUI";
+import { TeacherHeading } from "@/components/teacher/TeacherUI";
 import { cn } from "@/lib/utils";
 
 interface SystemSettingsData {
   performanceWeights: {
     marks: number;
     attendance: number;
-    improvement: number;
+    improvement?: number;
   };
   groupThresholds: {
     excellent: number;
@@ -29,7 +30,7 @@ interface SystemSettingsData {
 export default function SystemSettingsPage() {
   const queryClient = useQueryClient();
 
-  const { data: settingsData, isLoading } = useQuery<{ data: SystemSettingsData }>({
+  const { data: settingsData, isLoading, refetch } = useQuery<{ data: SystemSettingsData }>({
     queryKey: ["system-settings"],
     queryFn: async () => {
       const res = await fetch("/api/v1/settings");
@@ -43,7 +44,7 @@ export default function SystemSettingsPage() {
   }
 
   const settings = settingsData?.data;
-  if (!settings) return null;
+  if (!settings) return <p role="alert" className="rounded-xl border p-4 text-sm">Couldn’t load system settings. <button type="button" className="min-h-11 font-semibold text-primary" onClick={() => void refetch()}>Try again</button></p>;
 
   return (
     <SystemSettingsForm
@@ -62,7 +63,7 @@ function SystemSettingsForm({
 }) {
   const [marksWeight, setMarksWeight] = React.useState(Math.round(settings.performanceWeights.marks * 100));
   const [attendanceWeight, setAttendanceWeight] = React.useState(Math.round(settings.performanceWeights.attendance * 100));
-  const [improvementWeight, setImprovementWeight] = React.useState(Math.round(settings.performanceWeights.improvement * 100));
+  const [improvementWeight, setImprovementWeight] = React.useState(Math.round((settings.performanceWeights.improvement ?? 0) * 100));
   const [excellentMin, setExcellentMin] = React.useState(settings.groupThresholds.excellent);
   const [mediumMin, setMediumMin] = React.useState(settings.groupThresholds.medium);
   const [gradeScale, setGradeScale] = React.useState(settings.gradeScale);
@@ -108,21 +109,15 @@ function SystemSettingsForm({
         e.preventDefault();
         updateMutation.mutate();
       }}
-      className="space-y-6 animate-in fade-in duration-200"
+      className="space-y-6"
     >
-      <AdminAssetTiles
-        columns={3}
-        items={[
-          { label: "Formula Weight", value: `${totalWeight}%`, icon: Sliders, badge: isWeightsValid ? "Balanced" : "Must be 100%", tone: 1 },
-          { label: "Excellent Min", value: `${excellentMin}%`, icon: Layers, badge: "Top tier", tone: 2 },
-          { label: "Grade Levels", value: gradeScale.length, icon: Award, badge: "Configured", tone: 3 },
-        ]}
-      />
+      <TeacherHeading title="System settings" />
+
 
       <div className="grid gap-6 md:grid-cols-2">
-        <AdminSurface className="p-6 space-y-4">
-          <AdminSectionHeader title="Score Formula" />
-          <div className="grid grid-cols-3 gap-3 text-xs">
+        <AdminSurface className="p-4 sm:p-5 space-y-4">
+          <AdminSectionHeader title="Score weights" />
+          <div className="grid grid-cols-1 gap-3 text-sm sm:grid-cols-3">
             <div>
               <label className="font-semibold block mb-1">Marks %</label>
               <Input type="number" min={0} max={100} value={marksWeight} onChange={(e) => setMarksWeight(Number(e.target.value))} className="h-10 rounded-xl" />
@@ -132,7 +127,7 @@ function SystemSettingsForm({
               <Input type="number" min={0} max={100} value={attendanceWeight} onChange={(e) => setAttendanceWeight(Number(e.target.value))} className="h-10 rounded-xl" />
             </div>
             <div>
-              <label className="font-semibold block mb-1">Growth %</label>
+              <label className="font-semibold block mb-1">Improvement %</label>
               <Input type="number" min={0} max={100} value={improvementWeight} onChange={(e) => setImprovementWeight(Number(e.target.value))} className="h-10 rounded-xl" />
             </div>
           </div>
@@ -141,23 +136,23 @@ function SystemSettingsForm({
               "px-4 py-2.5 rounded-xl border text-xs flex items-center justify-between font-semibold",
               isWeightsValid
                 ? "bg-[var(--admin-surface)] border-[var(--admin-border)] text-foreground"
-                : "bg-rose-50 border-rose-200 text-rose-600"
+                : "bg-destructive/10 border-destructive/30 text-destructive"
             )}
           >
-            <span>Total Weight</span>
+            <span>{isWeightsValid ? "Total weight" : "Weights must add up to 100%"}</span>
             <span className="tabular-nums font-bold">{totalWeight}%</span>
           </div>
         </AdminSurface>
 
-        <AdminSurface className="p-6 space-y-4">
-          <AdminSectionHeader title="Standing Thresholds" />
-          <div className="grid grid-cols-2 gap-3 text-xs">
+        <AdminSurface className="p-4 sm:p-5 space-y-4">
+          <AdminSectionHeader title="Progress groups" />
+          <div className="grid grid-cols-1 gap-3 text-sm sm:grid-cols-2">
             <div>
-              <label className="font-semibold block mb-1">Excellent Min (%)</label>
+              <label className="font-semibold block mb-1">Doing well from (%)</label>
               <Input type="number" min={0} max={100} value={excellentMin} onChange={(e) => setExcellentMin(Number(e.target.value))} className="h-10 rounded-xl" />
             </div>
             <div>
-              <label className="font-semibold block mb-1">Good Min (%)</label>
+              <label className="font-semibold block mb-1">On track from (%)</label>
               <Input type="number" min={0} max={100} value={mediumMin} onChange={(e) => setMediumMin(Number(e.target.value))} className="h-9 rounded-xl" />
             </div>
           </div>
@@ -165,8 +160,8 @@ function SystemSettingsForm({
       </div>
 
       <AdminSurface className="p-6">
-        <AdminSectionHeader title="Grade Scale" />
-        <div className="grid gap-3 sm:grid-cols-3 md:grid-cols-5">
+        <AdminSectionHeader title="Grade limits" />
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
           {gradeScale.map((item, index) => (
             <div key={item.grade} className="p-3.5 rounded-2xl bg-[var(--admin-surface)] border border-[var(--admin-border)] space-y-1.5 text-xs">
               <span className="text-base font-bold block">{item.grade}</span>
@@ -174,9 +169,10 @@ function SystemSettingsForm({
                 type="number"
                 min={0}
                 max={100}
+                aria-label={`Minimum mark for grade ${item.grade}`}
                 value={item.min}
                 onChange={(e) => handleGradeChange(index, Number(e.target.value))}
-                className="h-9 rounded-xl bg-white"
+                className="h-9 rounded-xl bg-background"
               />
             </div>
           ))}
@@ -186,7 +182,7 @@ function SystemSettingsForm({
       <div className="flex justify-end">
         <Button type="submit" disabled={!isWeightsValid || updateMutation.isPending} className="rounded-full h-10 px-6 text-xs font-bold gap-1.5">
           <Save className="size-4" />
-          <span>{updateMutation.isPending ? "Saving..." : "Save Settings"}</span>
+          <span>{updateMutation.isPending ? "Saving..." : "Save settings"}</span>
         </Button>
       </div>
     </form>

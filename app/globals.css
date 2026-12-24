@@ -4,6 +4,10 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 @theme inline {
+  --color-success: var(--success);
+  --color-success-surface: var(--success-surface);
+  --color-warm: var(--warm);
+  --color-warm-surface: var(--warm-surface);
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --font-sans: var(--font-poppins), sans-serif;
@@ -50,285 +54,139 @@
   --radius-full: 9999px;
 }
 
-/* =========================================
-   LIGHT THEME (NEWGEN BLUE & WHITE UNIFIED)
-========================================= */
-
-:root,
-.dark,
-.student-portal,
-[data-student-portal] {
+:root {
   color-scheme: light;
+  --background: #ffffff;
+  --foreground: #182840;
+  --card: #f7faff;
+  --card-foreground: var(--foreground);
+  --popover: var(--background);
+  --popover-foreground: var(--foreground);
+  --primary: #2454b5;
+  --primary-foreground: #ffffff;
+  --secondary: #eaf2ff;
+  --secondary-foreground: #234987;
+  --muted: #f0f5fc;
+  --muted-foreground: #52637b;
+  --accent: #e1edff;
+  --accent-foreground: var(--secondary-foreground);
+  --destructive: #ad3148;
+  --destructive-foreground: #ffffff;
+  --border: #dce6f2;
+  --input: #bccde1;
+  --ring: #3866c0;
+  --chart-1: #2454b5;
+  --chart-2: #18816e;
+  --chart-3: #7955b5;
+  --chart-4: #b16b32;
+  --chart-5: #317d9a;
+  --success: #226953;
+  --success-surface: #e8f7f0;
+  --warm: #825326;
+  --warm-surface: #fff3e5;
+  --radius: 1rem;
 
-  /* Pure White Background */
-  --background: #FFFFFF;
-  --foreground: #0F172A;
+  --sidebar: var(--background);
+  --sidebar-foreground: var(--foreground);
+  --sidebar-primary: var(--primary);
+  --sidebar-primary-foreground: var(--primary-foreground);
+  --sidebar-accent: var(--secondary);
+  --sidebar-accent-foreground: var(--secondary-foreground);
+  --sidebar-border: var(--border);
+  --sidebar-ring: var(--ring);
 
-  /* Card: Soft light blue tint, cleanly elevated against pure white background */
-  --card: #F4F8FD;
-  --card-foreground: #0F172A;
+  --card-theme-bg: var(--card);
+  --card-theme-border: var(--border);
+  --card-theme-hover-border: var(--input);
+  --card-theme-fg: var(--foreground);
+  --card-theme-sub: var(--muted-foreground);
+  --card-theme-header: var(--secondary);
+  --card-theme-accent: var(--primary);
+  --card-theme-tag-bg: var(--secondary);
+  --card-theme-tag-fg: var(--secondary-foreground);
+  --card-theme-swatch: var(--primary);
 
-  --popover: #FFFFFF;
-  --popover-foreground: #0F172A;
-
-  /* Primary: EduLearn Deep Navy Blue */
-  --primary: #184880;
-  --primary-foreground: #FFFFFF;
-
-  /* Secondary: Soft Sky Blue */
-  --secondary: #EBF3FE;
-  --secondary-foreground: #184880;
-
-  /* Muted: Subtle sky-tinted slate */
-  --muted: #EDF4FC;
-  --muted-foreground: #627D98;
-
-  /* Accent: Clean sky blue highlight */
-  --accent: #E2EEFC;
-  --accent-foreground: #184880;
-
-  --destructive: #EF4444;
-  --destructive-foreground: #FFFFFF;
-
-  /* Borders & Inputs: Soft light blue border */
-  --border: #DDE8F8;
-  --input: #DDE8F8;
-  --ring: #184880;
-
-  /* Charts */
-  --chart-1: #184880;
-  --chart-2: #0284C7;
-  --chart-3: #38BDF8;
-  --chart-4: #60A5FA;
-  --chart-5: #93C5FD;
-
-  /* Sidebar */
-  --sidebar: #FFFFFF;
-  --sidebar-foreground: #0F172A;
-  --sidebar-primary: #184880;
-  --sidebar-primary-foreground: #FFFFFF;
-  --sidebar-accent: #EBF3FE;
-  --sidebar-accent-foreground: #184880;
-  --sidebar-border: #DDE8F8;
-  --sidebar-ring: #184880;
-
-  --radius: 1.5rem;
-
-  /* Card Theme Defaults (Newgen Blue) */
-  --card-theme-bg: #F4F8FD;
-  --card-theme-border: #DDE8F8;
-  --card-theme-hover-border: #BCD5F5;
-  --card-theme-fg: #0F172A;
-  --card-theme-sub: #627D98;
-  --card-theme-header: #EBF3FE;
-  --card-theme-accent: #184880;
-  --card-theme-tag-bg: #EBF3FE;
-  --card-theme-tag-fg: #184880;
-  --card-theme-swatch: #184880;
-
-  /* Admin & Super Admin Surface Tokens (Light Blue & White Palette - No Gradients) */
-  --admin-rail: #184880;
-  --admin-rail-fg: #FFFFFF;
-  --admin-rail-muted: #BDD6F2;
-  --admin-rail-active: #23599B;
-  --admin-canvas: #FFFFFF;
-  --admin-surface: #F4F8FD;
-  --admin-tile-1: #EBF3FE;
-  --admin-tile-2: #E2EEFC;
-  --admin-tile-3: #EDF4FC;
-  --admin-highlight: #184880;
-  --admin-highlight-fg: #FFFFFF;
-  --admin-border: #DDE8F8;
+  --admin-canvas: var(--background);
+  --admin-surface: var(--card);
+  --admin-border: var(--border);
 }
 
-/* =========================================
-   LIGHT & MID-TONE CARD THEMES (CUSTOMIZABLE)
-   Adjust hex values below to customize card styles.
-========================================= */
-
-/* --- 1. LIGHT PASTEL TINTS --- */
-
-/* Sage (Botanical Mint Green) */
-[data-card-theme="sage"], .card-theme-sage {
-  --card-theme-bg: #F3F8F5;
-  --card-theme-border: #D5E8DD;
-  --card-theme-hover-border: #9FD0B0;
-  --card-theme-fg: #0B2C21;
-  --card-theme-sub: #406757;
-  --card-theme-header: #E2F0E8;
-  --card-theme-accent: #0F766E;
-  --card-theme-tag-bg: #E2F0E8;
-  --card-theme-tag-fg: #0F766E;
-  --card-theme-swatch: #10B981;
+/* Teacher card preferences use the shared light surfaces with a selected tint. */
+[data-card-theme]:not([data-card-theme="default"]) {
+  --card-theme-bg: color-mix(in srgb, var(--card-theme-accent) 4%, var(--background));
+  --card-theme-border: color-mix(in srgb, var(--card-theme-accent) 19%, var(--background));
+  --card-theme-hover-border: color-mix(in srgb, var(--card-theme-accent) 45%, var(--background));
+  --card-theme-header: color-mix(in srgb, var(--card-theme-accent) 10%, var(--background));
+  --card-theme-tag-bg: var(--card-theme-header);
+  --card-theme-tag-fg: var(--card-theme-accent);
+  --card-theme-swatch: var(--card-theme-accent);
 }
 
-/* Lavender (Soft Lilac Violet) */
-[data-card-theme="lavender"], .card-theme-lavender {
-  --card-theme-bg: #F8F5FD;
-  --card-theme-border: #E6DCFA;
-  --card-theme-hover-border: #C8B7F2;
-  --card-theme-fg: #221143;
-  --card-theme-sub: #635286;
-  --card-theme-header: #EFE7FC;
-  --card-theme-accent: #7C3AED;
-  --card-theme-tag-bg: #EFE7FC;
-  --card-theme-tag-fg: #7C3AED;
-  --card-theme-swatch: #8B5CF6;
+[data-card-theme="sage"] {
+  --card-theme-accent: #427354;
 }
 
-/* Amber (Warm Starlight Amber) */
-[data-card-theme="amber"], .card-theme-amber {
-  --card-theme-bg: #FDF9F0;
-  --card-theme-border: #F7E9C4;
-  --card-theme-hover-border: #EBCE87;
-  --card-theme-fg: #3B2605;
-  --card-theme-sub: #7E6025;
-  --card-theme-header: #F9EFD4;
-  --card-theme-accent: #B45309;
-  --card-theme-tag-bg: #F9EFD4;
-  --card-theme-tag-fg: #B45309;
-  --card-theme-swatch: #F59E0B;
+[data-card-theme="lavender"] {
+  --card-theme-accent: #7352a5;
 }
 
-/* Rose (Blush Coral Pink) */
-[data-card-theme="rose"], .card-theme-rose {
-  --card-theme-bg: #FDF5F6;
-  --card-theme-border: #FAD9E0;
-  --card-theme-hover-border: #F3B0BE;
-  --card-theme-fg: #3F1019;
-  --card-theme-sub: #874C58;
-  --card-theme-header: #FCE8EC;
-  --card-theme-accent: #BE185D;
-  --card-theme-tag-bg: #FCE8EC;
-  --card-theme-tag-fg: #BE185D;
-  --card-theme-swatch: #EC4899;
+[data-card-theme="amber"] {
+  --card-theme-accent: #885520;
 }
 
-/* Sky (Cerulean Ocean Blue) */
-[data-card-theme="sky"], .card-theme-sky {
-  --card-theme-bg: #F0F8FF;
-  --card-theme-border: #CFE6FD;
-  --card-theme-hover-border: #96C9FB;
-  --card-theme-fg: #072744;
-  --card-theme-sub: #3E6C92;
-  --card-theme-header: #E0F0FE;
-  --card-theme-accent: #0284C7;
-  --card-theme-tag-bg: #E0F0FE;
-  --card-theme-tag-fg: #0284C7;
-  --card-theme-swatch: #0EA5E9;
+[data-card-theme="rose"] {
+  --card-theme-accent: #9e3e64;
 }
 
-/* Pearl (Minimal Neutral Slate) */
-[data-card-theme="pearl"], .card-theme-pearl {
-  --card-theme-bg: #FAFAFA;
-  --card-theme-border: #E4E4E7;
-  --card-theme-hover-border: #A1A1AA;
-  --card-theme-fg: #18181B;
-  --card-theme-sub: #71717A;
-  --card-theme-header: #F4F4F5;
-  --card-theme-accent: #27272A;
-  --card-theme-tag-bg: #F4F4F5;
-  --card-theme-tag-fg: #18181B;
-  --card-theme-swatch: #94A3B8;
+[data-card-theme="sky"] {
+  --card-theme-accent: #247092;
 }
 
-/* --- 2. MID-TONE TINTS --- */
-
-/* Mint (Fresh Botanical Green) */
-[data-card-theme="mint"], .card-theme-mint {
-  --card-theme-bg: #F0FDF4;
-  --card-theme-border: #BBF7D0;
-  --card-theme-hover-border: #86EFAC;
-  --card-theme-fg: #064E3B;
-  --card-theme-sub: #166534;
-  --card-theme-header: #DCFCE7;
-  --card-theme-accent: #059669;
-  --card-theme-tag-bg: #DCFCE7;
-  --card-theme-tag-fg: #059669;
-  --card-theme-swatch: #059669;
+[data-card-theme="pearl"] {
+  --card-theme-accent: #57647a;
 }
 
-/* Violet (Royal Indigo Violet) */
-[data-card-theme="violet"], .card-theme-violet {
-  --card-theme-bg: #F5F3FF;
-  --card-theme-border: #DDD6FE;
-  --card-theme-hover-border: #C4B5FD;
-  --card-theme-fg: #2E1065;
-  --card-theme-sub: #5B21B6;
-  --card-theme-header: #EDE9FE;
-  --card-theme-accent: #6D28D9;
-  --card-theme-tag-bg: #EDE9FE;
-  --card-theme-tag-fg: #6D28D9;
-  --card-theme-swatch: #6D28D9;
+[data-card-theme="mint"] {
+  --card-theme-accent: #267254;
 }
 
-/* Peach (Warm Sunrise Apricot) */
-[data-card-theme="peach"], .card-theme-peach {
-  --card-theme-bg: #FFF7ED;
-  --card-theme-border: #FED7AA;
-  --card-theme-hover-border: #FDBA74;
-  --card-theme-fg: #431407;
-  --card-theme-sub: #9A3412;
-  --card-theme-header: #FFEDD5;
-  --card-theme-accent: #EA580C;
-  --card-theme-tag-bg: #FFEDD5;
-  --card-theme-tag-fg: #EA580C;
-  --card-theme-swatch: #F97316;
+[data-card-theme="violet"] {
+  --card-theme-accent: #6441ab;
 }
 
-/* Coral (Warm Crimson Coral) */
-[data-card-theme="coral"], .card-theme-coral {
-  --card-theme-bg: #FFF1F2;
-  --card-theme-border: #FECDD3;
-  --card-theme-hover-border: #FDA4AF;
-  --card-theme-fg: #4C0519;
-  --card-theme-sub: #9F1239;
-  --card-theme-header: #FFE4E6;
-  --card-theme-accent: #E11D48;
-  --card-theme-tag-bg: #FFE4E6;
-  --card-theme-tag-fg: #E11D48;
-  --card-theme-swatch: #E11D48;
+[data-card-theme="peach"] {
+  --card-theme-accent: #a35438;
 }
 
-/* Teal (Coastal Sea Teal) */
-[data-card-theme="teal"], .card-theme-teal {
-  --card-theme-bg: #F0FDFA;
-  --card-theme-border: #99F6E4;
-  --card-theme-hover-border: #5EEAD4;
-  --card-theme-fg: #042F2C;
-  --card-theme-sub: #115E59;
-  --card-theme-header: #CCFBF1;
-  --card-theme-accent: #0D9488;
-  --card-theme-tag-bg: #CCFBF1;
-  --card-theme-tag-fg: #0D9488;
-  --card-theme-swatch: #0D9488;
+[data-card-theme="coral"] {
+  --card-theme-accent: #aa4457;
 }
 
-/* Indigo (Vibrant Soft Indigo) */
-[data-card-theme="indigo"], .card-theme-indigo {
-  --card-theme-bg: #EEF2FF;
-  --card-theme-border: #C7D2FE;
-  --card-theme-hover-border: #A5B4FC;
-  --card-theme-fg: #1E1B4B;
-  --card-theme-sub: #3730A3;
-  --card-theme-header: #E0E7FF;
-  --card-theme-accent: #4338CA;
-  --card-theme-tag-bg: #E0E7FF;
-  --card-theme-tag-fg: #4338CA;
-  --card-theme-swatch: #4F46E5;
+[data-card-theme="teal"] {
+  --card-theme-accent: #277179;
 }
 
-/* =========================================
-   BASE STYLES
-========================================= */
+[data-card-theme="indigo"] {
+  --card-theme-accent: #4d52a8;
+}
+
+html:has([data-student-portal], [data-workspace-portal]) {
+  scroll-padding-top: 5rem;
+}
+
+@media (width < 64rem) {
+  html:has([data-student-portal], [data-workspace-portal]) {
+    scroll-padding-bottom: calc(5.5rem + env(safe-area-inset-bottom));
+  }
+}
+
+body:has([data-student-portal], [data-workspace-portal]) [data-seasonal-default] {
+  display: none;
+}
 
 @layer base {
   * {
     border-color: var(--border);
-  }
-
-  html {
-    scroll-behavior: smooth;
   }
 
   body {
@@ -361,16 +219,20 @@
     color: var(--card-theme-fg);
     transition: background-color 0.25s ease, border-color 0.25s ease, color 0.25s ease;
   }
+
   .card-themed:hover {
     border-color: var(--card-theme-hover-border);
   }
+
   .card-themed-header {
     background-color: var(--card-theme-header);
     color: var(--card-theme-fg);
   }
+
   .card-themed-sub {
     color: var(--card-theme-sub);
   }
+
   .card-themed-tag {
     background-color: var(--card-theme-tag-bg);
     color: var(--card-theme-tag-fg);
@@ -394,8 +256,8 @@
 
   body,
   main {
-    background: #FFFFFF !important;
-    color: #000000 !important;
+    background: var(--background) !important;
+    color: var(--foreground) !important;
     padding: 0 !important;
     margin: 0 !important;
   }
@@ -408,6 +270,6 @@
 
   .print-page * {
     box-shadow: none !important;
-    border-color: #CCCCCC !important;
+    border-color: var(--border) !important;
   }
 }

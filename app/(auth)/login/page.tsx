@@ -44,7 +44,7 @@ function LoginFormFields({
       {idleNotice && !errorMessage && (
         <div
           className={cn(
-            "rounded-2xl bg-amber-500/10 border border-amber-500/30 font-medium text-amber-700 text-center",
+            "rounded-2xl bg-warm-surface border border-border font-medium text-warm text-center",
             isDesktop ? "p-2.5 text-xs" : "p-4 text-base"
           )}
         >
@@ -54,9 +54,10 @@ function LoginFormFields({
 
       {errorMessage && (
         <div
+          role="alert"
           className={cn(
-            "rounded-2xl bg-rose-50 border border-rose-200 font-medium text-rose-700 text-center",
-            isDesktop ? "p-2.5 text-xs" : "p-4 text-base text-foreground bg-destructive/15 border-destructive/30"
+            "rounded-2xl bg-destructive/10 border border-destructive/30 font-medium text-destructive text-center",
+            isDesktop ? "p-2.5 text-xs" : "p-4 text-base"
           )}
         >
           {errorMessage}
@@ -66,7 +67,7 @@ function LoginFormFields({
       <div className={cn(isDesktop ? "space-y-1.5" : "space-y-2")}>
         <label
           className={cn(
-            "font-semibold text-[#0F172A] block pl-1.5",
+            "font-semibold text-foreground block pl-1.5",
             isDesktop ? "text-xs xl:text-sm" : "text-base font-medium pl-2"
           )}
         >
@@ -75,8 +76,8 @@ function LoginFormFields({
         <div className="relative">
           <User
             className={cn(
-              "absolute top-1/2 -translate-y-1/2 text-[#627D98] pointer-events-none",
-              isDesktop ? "left-3.5 size-4" : "left-4 size-5 text-muted-foreground"
+              "absolute top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none",
+              isDesktop ? "left-3.5 size-4" : "left-4 size-5"
             )}
           />
           <Input
@@ -87,7 +88,7 @@ function LoginFormFields({
             value={identifier}
             onChange={(e) => onChangeIdentifier(e.target.value)}
             className={cn(
-              "rounded-full border-[#DDE8F8] bg-[#F4F8FD] focus-visible:bg-white transition-colors",
+              "rounded-full border-input bg-card focus-visible:bg-background transition-colors",
               isDesktop
                 ? "pl-10 pr-4 h-10 xl:h-11 text-xs xl:text-sm"
                 : "pl-12 h-12 text-base bg-background"
@@ -99,7 +100,7 @@ function LoginFormFields({
       <div className={cn(isDesktop ? "space-y-1.5" : "space-y-2")}>
         <label
           className={cn(
-            "font-semibold text-[#0F172A] block pl-1.5",
+            "font-semibold text-foreground block pl-1.5",
             isDesktop ? "text-xs xl:text-sm" : "text-base font-medium pl-2"
           )}
         >
@@ -108,8 +109,8 @@ function LoginFormFields({
         <div className="relative">
           <Lock
             className={cn(
-              "absolute top-1/2 -translate-y-1/2 text-[#627D98] pointer-events-none",
-              isDesktop ? "left-3.5 size-4" : "left-4 size-5 text-muted-foreground"
+              "absolute top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none",
+              isDesktop ? "left-3.5 size-4" : "left-4 size-5"
             )}
           />
           <Input
@@ -120,7 +121,7 @@ function LoginFormFields({
             value={password}
             onChange={(e) => onChangePassword(e.target.value)}
             className={cn(
-              "rounded-full border-[#DDE8F8] bg-[#F4F8FD] focus-visible:bg-white transition-colors",
+              "rounded-full border-input bg-card focus-visible:bg-background transition-colors",
               isDesktop
                 ? "pl-10 pr-10 h-10 xl:h-11 text-xs xl:text-sm"
                 : "pl-12 pr-12 h-12 text-base bg-background"
@@ -131,7 +132,7 @@ function LoginFormFields({
             onClick={onTogglePassword}
             aria-label={showPassword ? "Hide password" : "Show password"}
             className={cn(
-              "absolute top-1/2 -translate-y-1/2 text-[#627D98] hover:text-[#184880] transition-colors cursor-pointer",
+              "absolute top-1/2 -translate-y-1/2 text-muted-foreground hover:text-primary transition-colors cursor-pointer",
               isDesktop ? "right-3.5" : "right-4"
             )}
           >
@@ -148,7 +149,7 @@ function LoginFormFields({
         type="submit"
         disabled={loading}
         className={cn(
-          "w-full rounded-full font-semibold bg-[#184880] hover:bg-[#123763] text-white transition-colors cursor-pointer",
+          "w-full rounded-full font-semibold transition-colors cursor-pointer",
           isDesktop ? "h-10 xl:h-11 text-sm mt-2 xl:mt-3" : "h-12 text-base font-medium mt-6"
         )}
       >
@@ -221,10 +222,8 @@ export default function LoginPage() {
       {/* Mobile / Tablet View (< lg): Preserved Clean Card Layout */}
       <div className="lg:hidden min-h-screen flex flex-col justify-between p-6 sm:p-10 bg-background text-foreground">
         <header className="flex items-center justify-between w-full py-2">
-          <div className="flex items-center gap-3">
-            <div className="size-12 rounded-full bg-primary text-primary-foreground flex items-center justify-center shadow-md">
-              <GraduationCap className="size-6 stroke-[2]" />
-            </div>
+          <div className="flex items-center gap-2.5">
+            <GraduationCap aria-hidden="true" className="size-7 text-primary shrink-0" />
             <div>
               <span className="font-semibold text-xl tracking-tight block">Danuma LMS</span>
               <span className="text-xs text-muted-foreground font-medium block">
@@ -275,7 +274,7 @@ export default function LoginPage() {
       </div>
 
       {/* Desktop View (>= lg): Full Illustrated Scene + Precision-Aligned Notebook Login Form */}
-      <div className="hidden lg:flex lg:flex-col min-h-screen w-full bg-[#F4F8FD] text-[#0F172A] justify-between overflow-hidden">
+      <div className="hidden lg:flex lg:flex-col min-h-screen w-full bg-card text-foreground justify-between overflow-hidden">
         <main className="flex-1 flex items-center justify-center w-full px-4 pt-2 min-h-0">
           {/* Exact 16:9 stage locked to login-bg.webp (3120x1755) so form always lands cleanly on the left spiral paper */}
           <div
@@ -296,10 +295,10 @@ export default function LoginPage() {
               <div className="w-full space-y-4 xl:space-y-5">
                 <div className="flex items-center gap-2.5">
                   <div className="min-w-0">
-                    <span className="font-bold text-xl xl:text-2xl tracking-tight text-[#0F172A] block leading-tight">
+                    <span className="font-bold text-xl xl:text-2xl tracking-tight text-foreground block leading-tight">
                       Danuma LMS
                     </span>
-                    <span className="text-[15px] xl:text-md font-medium text-[#627D98] block leading-tight">
+                    <span className="text-[15px] xl:text-md font-medium text-muted-foreground block leading-tight">
                       Sign in to continue
                     </span>
                   </div>
@@ -324,12 +323,12 @@ export default function LoginPage() {
         </main>
 
         {/* Bottom Copyright, Version & TRIMIDS Footer */}
-        <footer className="w-full px-8 py-3 bg-white border-t border-[#DDE8F8] text-xs sm:text-sm text-[#627D98] flex items-center justify-between gap-4 shrink-0">
-          <span>© Newgen Education Center. All rights reserved.</span>
+        <footer className="w-full px-8 py-3 bg-background border-t border-border text-xs sm:text-sm text-muted-foreground flex items-center justify-between gap-4 shrink-0">
+          <span>© Danuma LMS. All rights reserved.</span>
           <div className="flex items-center gap-2">
-            <span className="font-semibold text-[#0F172A]">v1.0.0</span>
+            <span className="font-semibold text-foreground">v1.0.0</span>
             <span>•</span>
-            <span className="font-bold text-[#184880] tracking-wide">
+            <span className="font-bold text-primary tracking-wide">
               A product by TRIMIDS
             </span>
           </div>

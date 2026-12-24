@@ -1,23 +1,16 @@
 "use client";
 
-import * as React from "react";
+import { redirect } from "next/navigation";
 import { useAuth } from "@/hooks/useAuth";
-import { StudentLeaderboardView } from "@/components/student/StudentLeaderboardView";
-import { StaffLeaderboardView } from "@/components/leaderboard/StaffLeaderboardView";
 import { AdminLeaderboardView } from "@/components/admin/AdminLeaderboardView";
 
 export default function LeaderboardPage() {
   const { user } = useAuth();
-
-  if (!user) return null;
+  if (!user) return <p role="status" className="text-sm text-muted-foreground">Loading…</p>;
 
   if (user.role === "student") {
-    return <StudentLeaderboardView />;
+    redirect("/dashboard");
   }
 
-  if (user.role === "admin" || user.role === "super_admin") {
-    return <AdminLeaderboardView />;
-  }
-
-  return <StaffLeaderboardView />;
+  return <AdminLeaderboardView />;
 }

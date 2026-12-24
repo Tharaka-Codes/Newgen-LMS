@@ -14,6 +14,7 @@ export interface SessionUser {
   role: UserRole;
   centerId: string;
   centerName?: string;
+  centerTimezone?: string;
   assignedCenters?: Array<{ id: string; name: string }>;
   avatarUrl?: string;
   mustChangePassword?: boolean;

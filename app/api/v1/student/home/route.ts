@@ -4,6 +4,8 @@ import { defineRoute } from "@/core/http/defineRoute";
 import { connectDB } from "@/lib/db";
 import { User, StudentProfile } from "@/modules/users/model";
 import { Center } from "@/modules/centers/model";
+import { matchClassScheduleForDate } from "@/modules/attendance/schedule";
+import { getCurrentDateTimeInZone } from "@/modules/marks/evaluation-window";
 import { Attendance } from "@/modules/attendance/model";
 import { Announcement } from "@/modules/announcements/model";
 import { Enrollment, ClassModel } from "@/modules/classes/model";
@@ -151,18 +153,19 @@ export const GET = defineRoute({
     }).lean();
     const classIds = enrollments.map((e) => e.classId);
 
+    const now = getCurrentDateTimeInZone(new Date(), center?.timezone);
     const upcomingAssessments = await Assessment.find({
       classIds: { $in: classIds },
+      centerId: session.centerId,
       status: { $in: ["scheduled", "ongoing"] },
       deletedAt: null,
     })
       .populate("subjectId", "name")
-      .sort({ "sessions.0.date": 1 })
-      .limit(2)
       .lean();
 
     const classes = await ClassModel.find({
       _id: { $in: classIds },
+      centerId: session.centerId,
       status: "active",
       deletedAt: null,
     })
@@ -174,35 +177,47 @@ export const GET = defineRoute({
       id: string;
       title: string;
       subtitle: string;
+      date: string;
       time: string;
       kind: "class" | "test";
     }> = [];
+    const isUpcoming = (date: string, endTime?: string) =>
+      date > now.date || (date === now.date && (!endTime || endTime >= now.time));
 
-    upcomingAssessments.forEach((a) => {
-      const sess = a.sessions?.[0];
-      const subj = (a.subjectId as unknown as { name?: string })?.name || "Assessment";
-      nextUpList.push({
-        id: a._id.toString(),
-        title: a.title,
-        subtitle: `${subj} • ${a.type.toUpperCase()}`,
-        time: sess ? `${sess.date} at ${sess.startTime || "Morning"}` : "Upcoming soon",
-        kind: "test",
-      });
-    });
-
-    if (nextUpList.length < 2 && classes.length > 0) {
-      classes.slice(0, 2 - nextUpList.length).forEach((c) => {
-        const subj = (c.subjectId as unknown as { name?: string })?.name || "Subject";
-        const teacher = (c.teacherId as unknown as { name?: string })?.name || "Teacher";
+    for (const assessment of upcomingAssessments) {
+      for (const slot of assessment.sessions ?? []) {
+        if (!slot.date || !isUpcoming(slot.date, slot.endTime)) continue;
         nextUpList.push({
-          id: c._id.toString(),
-          title: c.name,
-          subtitle: `${subj} • with ${teacher}`,
-          time: "Regular Weekly Session",
-          kind: "class",
+          id: assessment._id.toString(),
+          title: assessment.title,
+          subtitle: (assessment.subjectId as unknown as { name?: string })?.name || "",
+          date: slot.date,
+          time: slot.startTime || "",
+          kind: "test",
         });
-      });
+      }
     }
+
+    for (const item of classes) {
+      const subject = (item.subjectId as unknown as { name?: string })?.name || "";
+      const startDate = item.schedule?.regular?.startDate;
+      const firstDate = startDate
+        ? [new Date(startDate).toISOString().slice(0, 10), now.date].sort()[1]
+        : now.date;
+      const candidateDates = item.schedule?.type === "special"
+        ? [...new Set(item.schedule.special?.sessions?.map((slot) => slot.date).filter(Boolean))].sort()
+        : Array.from({ length: 8 }, (_, offset) =>
+            new Date(Date.parse(`${firstDate}T00:00:00Z`) + offset * 86400000).toISOString().slice(0, 10)
+          );
+      for (const date of candidateDates) {
+        if (!date || date < now.date) continue;
+        const slot = matchClassScheduleForDate(item.schedule, date);
+        if (!slot.scheduled || !isUpcoming(date, slot.endTime)) continue;
+        nextUpList.push({ id: item._id.toString(), title: item.name, subtitle: subject, date, time: slot.startTime, kind: "class" });
+        break;
+      }
+    }
+    nextUpList.sort((a, b) => a.date.localeCompare(b.date) || a.time.localeCompare(b.time));
 
     // 8. Subject Highlights
     const subjectHighlights = scoreResult.subjects
@@ -217,6 +232,8 @@ export const GET = defineRoute({
     const latestAnnouncement = await Announcement.findOne({
       deletedAt: null,
       ...centerFilter,
+      publishAt: { $lte: new Date() },
+      $or: [{ audience: "center" }, { classIds: { $in: classIds } }],
     })
       .sort({ pinned: -1, createdAt: -1 })
       .lean();
@@ -242,6 +259,7 @@ export const GET = defineRoute({
         greeting: messages.friendlyMessage,
         focusTip: messages.focusTip,
         tips: messages.tips,
+        today: now.date,
         nextUp: nextUpList,
         subjectHighlights,
         attendance: {

@@ -1,5 +1,7 @@
 "use client";
 
+import { useAuth } from "@/hooks/useAuth";
+
 import * as React from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
@@ -8,9 +10,10 @@ import { Switch } from "@/components/ui/switch";
 import { Select } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { toast } from "sonner";
-import { Shield, RotateCcw, Save } from "lucide-react";
+import { RotateCcw, Save } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { AdminSurface, AdminToolbar } from "@/components/admin/AdminUI";
+import { TeacherHeading } from "@/components/teacher/TeacherUI";
 
 interface PermissionsOverview {
   moduleCatalog: Record<string, { label: string; permissions: string[] }>;
@@ -26,6 +29,13 @@ interface PermissionsOverview {
 }
 
 export default function PermissionsPage() {
+  const { user, hasPermission } = useAuth();
+  if (!user) return <p role="status" className="text-sm text-muted-foreground">Loading…</p>;
+  if (!hasPermission("permissions.view")) return <p className="text-sm text-muted-foreground">You don’t have access to this page.</p>;
+  return <PermissionsPageContent />;
+}
+
+function PermissionsPageContent() {
   const queryClient = useQueryClient();
   const [activeTab, setActiveTab] = React.useState<"roles" | "users">("roles");
 
@@ -46,7 +56,8 @@ export default function PermissionsPage() {
   if (!overview) return null;
 
   return (
-    <div className="space-y-6 animate-in fade-in duration-200">
+    <div className="space-y-5">
+      <TeacherHeading title="Permissions" />
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="inline-flex items-center gap-1 p-1 rounded-full bg-[var(--admin-surface)] border border-[var(--admin-border)]">
           <button
@@ -54,7 +65,7 @@ export default function PermissionsPage() {
             onClick={() => setActiveTab("roles")}
             className={cn(
               "px-4 py-1.5 rounded-full text-xs font-bold transition-all cursor-pointer",
-              activeTab === "roles" ? "bg-[var(--primary)] text-white" : "text-[var(--muted-foreground)]"
+              activeTab === "roles" ? "bg-[var(--primary)] text-primary-foreground" : "text-[var(--muted-foreground)]"
             )}
           >
             Role Matrix
@@ -64,7 +75,7 @@ export default function PermissionsPage() {
             onClick={() => setActiveTab("users")}
             className={cn(
               "px-4 py-1.5 rounded-full text-xs font-bold transition-all cursor-pointer",
-              activeTab === "users" ? "bg-[var(--primary)] text-white" : "text-[var(--muted-foreground)]"
+              activeTab === "users" ? "bg-[var(--primary)] text-primary-foreground" : "text-[var(--muted-foreground)]"
             )}
           >
             User Overrides
@@ -154,38 +165,31 @@ function RolePermissionsTab({
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap gap-2">
-        {["admin", "teacher", "staff", "student", "super_admin"].map((role) => (
-          <button
-            key={role}
-            type="button"
-            onClick={() => handleRoleChange(role)}
-            className={cn(
-              "px-4 py-2 rounded-full text-xs font-bold capitalize border transition-all cursor-pointer",
-              selectedRole === role
-                ? "bg-[var(--primary)] text-white border-[var(--primary)]"
-                : "bg-white text-[var(--foreground)] border-[var(--admin-border)] hover:bg-[var(--admin-surface)]"
-            )}
-          >
-            {role.replace("_", " ")}
-          </button>
-        ))}
-      </div>
+      <label className="grid max-w-xs gap-1 text-sm font-medium">Role
+        <select
+          value={selectedRole}
+          onChange={(event) => handleRoleChange(event.target.value)}
+          className="min-h-11 rounded-xl border border-input bg-background px-3"
+        >
+          <option value="admin">Admin</option>
+          <option value="teacher">Teacher</option>
+          <option value="staff">Staff</option>
+          <option value="student">Student</option>
+          <option value="super_admin">Super Admin</option>
+        </select>
+      </label>
 
       {isSuperAdmin ? (
-        <AdminSurface tinted className="p-6 flex items-center gap-4">
-          <Shield className="size-7 text-[var(--primary)] shrink-0" />
-          <div>
-            <p className="font-bold text-sm text-foreground">Super Admin Root Access</p>
-            <p className="text-xs text-muted-foreground">All permissions enabled unconditionally.</p>
-          </div>
+        <AdminSurface tinted className="p-5">
+          <p className="font-bold text-sm text-foreground">Super Admin access</p>
+          <p className="mt-1 text-xs text-muted-foreground">This role always has all permissions.</p>
         </AdminSurface>
       ) : (
         <>
           <AdminToolbar
             searchValue={search}
             onSearchChange={setSearch}
-            searchPlaceholder="Filter modules..."
+            searchPlaceholder="Find a permission"
             actions={
               <Button
                 onClick={() => saveMutation.mutate()}
@@ -193,7 +197,7 @@ function RolePermissionsTab({
                 className="rounded-full h-10 px-5 text-xs font-bold gap-1.5"
               >
                 <Save className="size-4" />
-                <span>{saveMutation.isPending ? "Saving..." : "Save Permissions"}</span>
+                <span>{saveMutation.isPending ? "Saving..." : "Save permissions"}</span>
               </Button>
             }
           />
@@ -204,9 +208,9 @@ function RolePermissionsTab({
               const someChecked = modGroup.permissions.some((p) => activePermissions.includes(p));
 
               return (
-                <AdminSurface key={modKey} className="p-5">
-                  <div className="flex items-center justify-between pb-3 mb-3 border-b border-[var(--admin-border)]">
-                    <h3 className="font-bold text-sm text-foreground">{modGroup.label}</h3>
+                <details key={modKey} open={search.trim() ? true : undefined} className="rounded-2xl border bg-background p-4">
+                  <summary className="cursor-pointer py-2 text-sm font-semibold">{modGroup.label}</summary>
+                  <div className="mt-2 mb-3 flex items-center justify-end gap-2 border-b pb-3">
                     <div className="flex items-center gap-2 text-xs text-muted-foreground">
                       <span>All</span>
                       <Switch
@@ -226,8 +230,8 @@ function RolePermissionsTab({
                           className="flex items-center justify-between px-3.5 py-2.5 rounded-xl bg-[var(--admin-surface)] border border-[var(--admin-border)]"
                         >
                           <div className="pr-2 min-w-0">
-                            <p className="text-xs font-semibold text-foreground truncate">{perm}</p>
-                            {isExclusive && <span className="text-[10px] text-muted-foreground">Root Only</span>}
+                            <p className="text-xs font-medium break-words text-foreground">{perm.replace(".", " · ")}</p>
+                            {isExclusive && <span className="text-[10px] text-muted-foreground">Super Admin only</span>}
                           </div>
                           <Switch
                             checked={isChecked}
@@ -238,7 +242,7 @@ function RolePermissionsTab({
                       );
                     })}
                   </div>
-                </AdminSurface>
+                </details>
               );
             })}
           </div>

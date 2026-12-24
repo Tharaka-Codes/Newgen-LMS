@@ -1,95 +1,51 @@
 "use client";
 
-import * as React from "react";
-import Link from "next/link";
 import Image from "next/image";
-import { Bell, ChevronDown, BookOpen } from "lucide-react";
+import Link from "next/link";
+import { Menu } from "@base-ui/react/menu";
+import { BookOpen, ChevronDown, LogOut, UserRound } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 
-export function StudentHeader() {
+export function StudentBrand() {
+  return (
+    <Link href="/dashboard" className="inline-flex min-h-11 items-center gap-2 font-bold tracking-tight text-foreground">
+      <BookOpen aria-hidden="true" className="size-6 shrink-0 text-primary" />
+      <span>Danuma LMS</span>
+    </Link>
+  );
+}
+
+export function StudentHeader({ onSignOut, signingOut }: { onSignOut: () => void; signingOut: boolean }) {
   const { user } = useAuth();
-
-  const firstName = user?.name
-    ? user.name.split(" ")[0]
-    : "Student";
-
-  const initials = user?.name
-    ? user.name
-      .split(" ")
-      .map((n) => n[0])
-      .slice(0, 2)
-      .join("")
-      .toUpperCase()
-    : "ST";
+  const initials = user?.name.trim().split(/\s+/).slice(0, 2).map((word) => word[0]).join("").toUpperCase();
+  const menuItem = "flex min-h-11 w-full cursor-pointer items-center gap-3 rounded-lg px-3 text-sm font-medium outline-none data-highlighted:bg-secondary";
 
   return (
-    <header className="w-full flex items-center justify-between py-5 px-4 sm:px-6 lg:px-8 select-none">
-      {/* Left: Desktop Greeting / Mobile Logo */}
-      <div className="flex items-center gap-3">
-        {/* Mobile Logo (Visible on mobile only) */}
-        <Link
-          href="/dashboard"
-          className="flex md:hidden items-center gap-2.5 group"
-        >
-          <div className="size-10 rounded-2xl bg-secondary text-primary flex items-center justify-center shadow-xs">
-            <BookOpen className="size-5 stroke-[2.2]" />
-          </div>
-          <div>
-            <span className="font-extrabold text-lg text-primary tracking-tight block leading-tight">
-              Danuma LMS
+    <header className="sticky top-0 z-20 border-b bg-background">
+      <div className="mx-auto flex min-h-16 max-w-6xl items-center justify-between gap-3 px-4 sm:px-7 lg:min-h-19 lg:px-10">
+        <div className="lg:hidden"><StudentBrand /></div>
+        <p className="hidden min-w-0 truncate text-sm font-semibold text-muted-foreground lg:block">{user?.centerName || "Danuma LMS"}</p>
+        <Menu.Root modal={false}>
+          <Menu.Trigger aria-label="My account" className="flex min-h-11 max-w-full shrink-0 items-center gap-2 rounded-full border bg-card py-1 pr-2 pl-1 hover:bg-secondary">
+            <span className="grid size-8 shrink-0 place-items-center overflow-hidden rounded-full bg-secondary text-xs font-bold text-primary">
+              {user?.avatarUrl ? <Image src={user.avatarUrl} alt="" width={32} height={32} className="size-full object-cover" /> : initials || "ST"}
             </span>
-          </div>
-        </Link>
-
-        {/* Desktop Greeting (From Reference Design) */}
-        <div className="hidden md:block">
-          <h1 className="text-2xl lg:text-3xl font-extrabold text-foreground tracking-tight flex items-center gap-2">
-            Hello, {firstName}! <span>👋</span>
-          </h1>
-          <p className="text-xs lg:text-sm text-muted-foreground font-medium mt-0.5">
-            Welcome back to your learning journey!
-          </p>
-        </div>
-      </div>
-
-      {/* Right: Notifications Bell + Profile Card */}
-      <div className="flex items-center gap-3">
-        {/* Notification Bell with Red Dot */}
-        <Link
-          href="/announcements"
-          aria-label="Announcements"
-          className="relative size-10 rounded-full bg-card border border-border text-muted-foreground hover:text-primary hover:bg-secondary flex items-center justify-center shadow-xs transition-colors"
-        >
-          <Bell className="size-5 stroke-[2]" />
-          <span className="absolute top-2 right-2 size-2 rounded-full bg-destructive ring-2 ring-card" />
-        </Link>
-
-        {/* User Pill / Profile Card */}
-        <Link
-          href="/settings"
-          className="flex items-center gap-2.5 bg-card border border-border rounded-full pl-1.5 pr-3 py-1.5 shadow-xs hover:bg-secondary/60 transition-colors"
-        >
-          <div className="size-9 rounded-full bg-secondary text-primary font-bold text-xs flex items-center justify-center overflow-hidden shrink-0">
-            {user?.avatarUrl ? (
-              <Image
-                src={user.avatarUrl}
-                alt={user.name || "Student"}
-                width={32}
-                height={32}
-                className="size-full object-cover"
-              />
-            ) : (
-              <span>{initials}</span>
-            )}
-          </div>
-          <div className="hidden sm:block text-left leading-tight">
-            <p className="text-xs font-bold text-foreground truncate max-w-[110px]">
-              {user?.name || "Student"}
-            </p>
-            <p className="text-[10px] text-muted-foreground font-medium">Student</p>
-          </div>
-          <ChevronDown className="size-3.5 text-slate-400 ml-0.5 hidden sm:block" />
-        </Link>
+            <span className="hidden max-w-40 truncate text-sm font-semibold sm:block">{user?.name || "Student"}</span>
+            <ChevronDown aria-hidden="true" className="size-4 text-muted-foreground" />
+          </Menu.Trigger>
+          <Menu.Portal>
+            <Menu.Positioner align="end" sideOffset={8} className="z-40">
+              <Menu.Popup className="min-w-44 rounded-2xl border bg-popover p-1.5 shadow-lg">
+                <Menu.LinkItem className={menuItem} render={<Link href="/settings" />}>
+                  <UserRound aria-hidden="true" className="size-4" /> My profile
+                </Menu.LinkItem>
+                <Menu.Item className={`${menuItem} text-destructive data-highlighted:bg-destructive/10`} onClick={onSignOut} disabled={signingOut}>
+                  <LogOut aria-hidden="true" className="size-4" /> {signingOut ? "Signing out…" : "Sign out"}
+                </Menu.Item>
+              </Menu.Popup>
+            </Menu.Positioner>
+          </Menu.Portal>
+        </Menu.Root>
       </div>
     </header>
   );

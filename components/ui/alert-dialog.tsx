@@ -83,9 +83,9 @@ export function AlertDialogContent({
   if (!context.open) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4">
       <div
-        className="fixed inset-0 bg-background/80 backdrop-blur-sm"
+        className="fixed inset-0 bg-foreground/30 backdrop-blur-xs"
         onClick={() => context.onOpenChange(false)}
         aria-hidden="true"
       />
@@ -93,7 +93,7 @@ export function AlertDialogContent({
         role="alertdialog"
         aria-modal="true"
         className={cn(
-          "relative z-50 w-full max-w-lg rounded-3xl bg-card border border-border p-6 md:p-8 text-card-foreground shadow-2xl",
+          "relative z-50 w-full max-w-md rounded-2xl sm:rounded-3xl bg-background border border-border p-5 sm:p-6 md:p-7 text-foreground shadow-xl max-h-[90dvh] overflow-y-auto",
           className
         )}
       >
@@ -110,18 +110,18 @@ export function AlertDialogHeader({ className, ...props }: React.HTMLAttributes<
 export function AlertDialogFooter({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) {
   return (
     <div
-      className={cn("flex flex-col-reverse sm:flex-row sm:justify-end sm:space-x-3 pt-6 gap-2", className)}
+      className={cn("flex flex-col-reverse sm:flex-row sm:justify-end pt-5 gap-2", className)}
       {...props}
     />
   );
 }
 
 export function AlertDialogTitle({ className, ...props }: React.HTMLAttributes<HTMLHeadingElement>) {
-  return <h2 className={cn("text-2xl font-semibold text-foreground", className)} {...props} />;
+  return <h2 className={cn("text-xl font-bold text-foreground", className)} {...props} />;
 }
 
 export function AlertDialogDescription({ className, ...props }: React.HTMLAttributes<HTMLParagraphElement>) {
-  return <p className={cn("text-base text-muted-foreground", className)} {...props} />;
+  return <p className={cn("text-sm text-muted-foreground", className)} {...props} />;
 }
 
 export function AlertDialogCancel({
@@ -134,7 +134,7 @@ export function AlertDialogCancel({
     <button
       type="button"
       className={cn(
-        "inline-flex h-12 items-center justify-center rounded-full border border-border bg-transparent px-6 py-2 text-base font-medium text-foreground hover:bg-muted transition-colors active:scale-[0.98]",
+        "inline-flex min-h-11 items-center justify-center rounded-full border border-border bg-background px-5 py-2 text-sm font-semibold text-foreground hover:bg-muted transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 active:scale-[0.98]",
         className
       )}
       onClick={(e) => {
@@ -155,7 +155,7 @@ export function AlertDialogAction({
     <button
       type="button"
       className={cn(
-        "inline-flex h-12 items-center justify-center rounded-full bg-primary px-6 py-2 text-base font-medium text-primary-foreground hover:opacity-90 transition-colors active:scale-[0.98]",
+        "inline-flex min-h-11 items-center justify-center rounded-full bg-primary px-5 py-2 text-sm font-semibold text-primary-foreground hover:bg-primary/90 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 active:scale-[0.98]",
         className
       )}
       onClick={(e) => {

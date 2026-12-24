@@ -1,5 +1,7 @@
 "use client";
 
+import { useAuth } from "@/hooks/useAuth";
+
 import * as React from "react";
 import { useQuery } from "@tanstack/react-query";
 import { DataTable } from "@/components/shared/DataTable";
@@ -12,7 +14,7 @@ import {
   SheetDescription,
 } from "@/components/ui/sheet";
 import { ColumnDef } from "@tanstack/react-table";
-import { Download, ShieldCheck, ShieldAlert, Activity } from "lucide-react";
+import { Download } from "lucide-react";
 import {
   AdminAssetTiles,
   AdminFilterSelect,
@@ -20,6 +22,7 @@ import {
   AdminSurface,
   AdminToolbar,
 } from "@/components/admin/AdminUI";
+import { TeacherHeading } from "@/components/teacher/TeacherUI";
 
 interface AuditLogRecord {
   id: string;
@@ -50,6 +53,13 @@ interface AuditResponse {
 }
 
 export default function AuditTrailPage() {
+  const { user, hasPermission } = useAuth();
+  if (!user) return <p role="status" className="text-sm text-muted-foreground">Loading…</p>;
+  if (!hasPermission("audit.view")) return <p className="text-sm text-muted-foreground">You don’t have access to this page.</p>;
+  return <AuditTrailPageContent />;
+}
+
+function AuditTrailPageContent() {
   const [search, setSearch] = React.useState("");
   const [resultFilter, setResultFilter] = React.useState("");
   const [selectedLog, setSelectedLog] = React.useState<AuditLogRecord | null>(null);
@@ -102,7 +112,7 @@ export default function AuditTrailPage() {
       accessorKey: "summary",
       header: "Summary",
       cell: ({ row }) => (
-        <span className="text-xs text-foreground line-clamp-1 max-w-xs">{row.original.summary}</span>
+        <span className="text-xs break-words text-foreground md:line-clamp-2 md:max-w-xs">{row.original.summary}</span>
       ),
     },
     {
@@ -120,7 +130,7 @@ export default function AuditTrailPage() {
       header: "Inspect",
       cell: ({ row }) => (
         <Button variant="outline" size="sm" className="rounded-full h-8 text-xs" onClick={() => setSelectedLog(row.original)}>
-          Diff
+          View
         </Button>
       ),
     },
@@ -129,42 +139,46 @@ export default function AuditTrailPage() {
   const blockedOrFailed = (stats?.totalDenied ?? 0) + (stats?.totalFailed ?? 0);
 
   return (
-    <div className="space-y-6 animate-in fade-in duration-200">
-      <AdminAssetTiles
-        columns={3}
-        items={[
-          { label: "Total Events", value: stats?.total ?? 0, icon: Activity, badge: "Recorded", tone: 1 },
-          { label: "Succeeded", value: stats?.totalSuccess ?? 0, icon: ShieldCheck, badge: "Authorized", tone: 2 },
-          { label: "Denied / Failed", value: blockedOrFailed, icon: ShieldAlert, badge: "Blocked", tone: 3 },
-        ]}
-      />
-
-      <AdminToolbar
-        searchValue={search}
-        onSearchChange={setSearch}
-        searchPlaceholder="Search actor or action..."
-        filters={
-          <AdminFilterSelect value={resultFilter} onChange={setResultFilter}>
-            <option value="">All Results</option>
-            <option value="success">Success</option>
-            <option value="denied">Denied</option>
-            <option value="failed">Failed</option>
-          </AdminFilterSelect>
-        }
-        actions={
+    <div className="space-y-5">
+      <TeacherHeading
+        title="Activity log"
+        action={
           <Button
             onClick={() => window.open("/api/v1/audit/export", "_blank")}
             variant="outline"
-            className="rounded-full h-10 px-5 text-xs font-bold gap-1.5"
+            className="min-h-11 rounded-xl px-4 text-sm font-semibold gap-2"
           >
-            <Download className="size-3.5" />
+            <Download className="size-4" />
             <span>Export CSV</span>
           </Button>
         }
       />
 
+      <AdminToolbar
+        searchValue={search}
+        onSearchChange={setSearch}
+        searchPlaceholder="Search actor or action"
+        filters={
+          <AdminFilterSelect value={resultFilter} onChange={setResultFilter}>
+            <option value="">All results</option>
+            <option value="success">Success</option>
+            <option value="denied">Denied</option>
+            <option value="failed">Failed</option>
+          </AdminFilterSelect>
+        }
+      />
+
+      <AdminAssetTiles
+        columns={3}
+        items={[
+          { label: "Total events", value: stats?.total ?? 0 },
+          { label: "Succeeded", value: stats?.totalSuccess ?? 0 },
+          { label: "Denied or failed", value: blockedOrFailed },
+        ]}
+      />
+
       <AdminSurface className="p-2 sm:p-4">
-        <DataTable columns={columns} data={logs} loading={isLoading} emptyMessage="No audit logs found." />
+        <DataTable mobileStacked columns={columns} data={logs} loading={isLoading} emptyMessage="No audit logs found." />
       </AdminSurface>
 
       <Sheet open={!!selectedLog} onOpenChange={(open) => !open && setSelectedLog(null)}>
@@ -186,7 +200,7 @@ export default function AuditTrailPage() {
 
               <div>
                 <h4 className="font-bold mb-1.5">Summary</h4>
-                <p className="p-3 rounded-2xl bg-white border border-border">{selectedLog.summary}</p>
+                <p className="p-3 rounded-2xl bg-background border border-border">{selectedLog.summary}</p>
               </div>
 
               {selectedLog.before && (

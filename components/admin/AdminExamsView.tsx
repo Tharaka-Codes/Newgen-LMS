@@ -16,16 +16,26 @@ import {
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { ColumnDef } from "@tanstack/react-table";
-import { Plus, Trash2, ClipboardList, CheckCircle2, Clock, ExternalLink } from "lucide-react";
+import { Plus } from "lucide-react";
 import { toast } from "sonner";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
-  AdminAssetTiles,
   AdminFilterSelect,
   AdminStatusPill,
   AdminSurface,
   AdminToolbar,
 } from "./AdminUI";
+import {
+  TeacherHeading,
+  TeacherViewSwitch,
+  teacherAction,
+  teacherActionDelete,
+  teacherActionNeutral,
+  teacherCard,
+  teacherCardFooter,
+  teacherDate,
+  teacherSuccess,
+} from "@/components/teacher/TeacherUI";
 
 interface AssessmentRecord {
   id: string;
@@ -52,6 +62,7 @@ export function AdminExamsView() {
   const [search, setSearch] = React.useState("");
   const [typeFilter, setTypeFilter] = React.useState("");
   const [statusFilter, setStatusFilter] = React.useState("");
+  const [viewMode, setViewMode] = React.useState<"cards" | "table">("cards");
 
   const [createOpen, setCreateOpen] = React.useState(false);
   const [deleteId, setDeleteId] = React.useState<string | null>(null);
@@ -157,21 +168,17 @@ export function AdminExamsView() {
     setWeight(1.0);
   };
 
-  const waitingCount = assessments.filter((a) => a.status === "waiting_marks").length;
-  const completedCount = assessments.filter((a) => a.status === "completed").length;
-
   const columns: ColumnDef<AssessmentRecord>[] = [
     {
       accessorKey: "title",
-      header: "Assessment",
+      header: "Test",
       cell: ({ row }) => (
         <div>
           <Link
             href={`/exams/${row.original.slug || row.original.id}`}
-            className="font-bold text-foreground text-xs hover:text-[var(--primary)] inline-flex items-center gap-1"
+            className="font-bold text-foreground text-xs hover:text-primary hover:underline"
           >
-            <span>{row.original.title}</span>
-            <ExternalLink className="size-3 opacity-50" />
+            {row.original.title}
           </Link>
           <div className="text-[11px] text-muted-foreground">{row.original.subject}</div>
         </div>
@@ -223,97 +230,137 @@ export function AdminExamsView() {
     {
       id: "actions",
       header: "Actions",
-      cell: ({ row }) => (
-        <div className="flex items-center gap-1.5">
-          <Link href={`/evaluate-marks?assessmentId=${row.original.id}`}>
-            <Button variant="outline" size="sm" className="rounded-full h-8 text-xs">
-              Marks
-            </Button>
-          </Link>
-          <Can permission="exams.delete">
-            <Button variant="outline" size="icon-sm" onClick={() => setDeleteId(row.original.id)} className="text-rose-600" aria-label="Delete">
-              <Trash2 className="size-3.5" />
-            </Button>
-          </Can>
-        </div>
-      ),
+      cell: ({ row }) => {
+        const href = `/exams/${row.original.slug || row.original.id}`;
+        return (
+          <div className="flex flex-wrap items-center gap-3">
+            <Link href={`${href}?tab=results`} className={teacherActionNeutral}>Results</Link>
+            <Can permission="marks.evaluate">
+              <Link href={`/evaluate-marks?assessmentId=${row.original.id}`} className={teacherAction}>
+                Enter marks
+              </Link>
+            </Can>
+            <Can permission="exams.delete">
+              <button type="button" onClick={() => setDeleteId(row.original.id)} className={teacherActionDelete}>
+                Delete
+              </button>
+            </Can>
+          </div>
+        );
+      },
     },
   ];
 
   return (
-    <div className="space-y-6 animate-in fade-in duration-200">
-      <AdminAssetTiles
-        columns={3}
-        items={[
-          { label: "Assessments", value: assessments.length, icon: ClipboardList, badge: "All types", tone: 1 },
-          { label: "Pending Marks", value: waitingCount, icon: Clock, badge: "Awaiting entry", tone: 2 },
-          { label: "Completed", value: completedCount, icon: CheckCircle2, badge: "Finalized", tone: 3 },
-        ]}
+    <div className="space-y-5">
+      <TeacherHeading
+        title="Tests"
+        action={
+          <Can permission="exams.create">
+            <button
+              type="button"
+              onClick={() => {
+                resetForm();
+                setCreateOpen(true);
+              }}
+              className={teacherSuccess}
+            >
+              <Plus aria-hidden="true" className="size-4" />
+              <span>Add test</span>
+            </button>
+          </Can>
+        }
       />
 
       <AdminToolbar
         searchValue={search}
         onSearchChange={setSearch}
-        searchPlaceholder="Search exams or tests..."
+        searchPlaceholder="Find a test"
         filters={
           <>
             <AdminFilterSelect value={typeFilter} onChange={setTypeFilter}>
-              <option value="">All Types</option>
+              <option value="">All types</option>
               <option value="exam">Exam</option>
               <option value="test">Test</option>
-              <option value="mcq_quiz">MCQ Quiz</option>
+              <option value="mcq_quiz">Quiz</option>
               <option value="paper">Paper</option>
               <option value="assignment">Assignment</option>
             </AdminFilterSelect>
             <AdminFilterSelect value={statusFilter} onChange={setStatusFilter}>
-              <option value="">All Status</option>
+              <option value="">All statuses</option>
               <option value="scheduled">Scheduled</option>
-              <option value="waiting_marks">Waiting Marks</option>
+              <option value="waiting_marks">Waiting for marks</option>
               <option value="completed">Completed</option>
             </AdminFilterSelect>
           </>
         }
-        actions={
-          <Can permission="exams.create">
-            <Button
-              onClick={() => {
-                resetForm();
-                setCreateOpen(true);
-              }}
-              className="rounded-full h-10 px-5 text-xs font-bold gap-1.5"
-            >
-              <Plus className="size-4" />
-              <span>Create Assessment</span>
-            </Button>
-          </Can>
-        }
+        actions={<TeacherViewSwitch value={viewMode} onChange={setViewMode} />}
       />
 
-      <AdminSurface className="p-2 sm:p-4">
-        <DataTable
-          columns={columns}
-          data={assessments}
-          loading={isLoading}
-          emptyMessage="No assessments found."
-          mobileCardRender={(a) => (
-            <div className="space-y-2 text-xs">
-              <div className="flex items-center justify-between">
-                <Link href={`/exams/${a.slug || a.id}`} className="font-bold">{a.title}</Link>
-                <AdminStatusPill label={a.status.replace(/_/g, " ")} />
-              </div>
-              <div className="text-muted-foreground">{a.subject} • {a.totalMarks} marks</div>
-              <div className="flex justify-end gap-2 pt-2 border-t border-border">
-                <Link href={`/evaluate-marks?assessmentId=${a.id}`}><Button variant="outline" size="sm">Marks</Button></Link>
-                <Can permission="exams.delete"><Button variant="outline" size="sm" onClick={() => setDeleteId(a.id)}>Delete</Button></Can>
-              </div>
-            </div>
-          )}
-        />
-      </AdminSurface>
+      {viewMode === "cards" ? (
+        isLoading ? (
+          <p role="status" className="text-sm text-muted-foreground">Loading tests…</p>
+        ) : assessments.length === 0 ? (
+          <p className="rounded-2xl border bg-card p-5 text-sm text-muted-foreground">No tests found.</p>
+        ) : (
+          <ul className="grid gap-4 md:grid-cols-2">
+            {assessments.map((a) => {
+              const href = `/exams/${a.slug || a.id}`;
+              const slot = a.sessions?.[0];
+              const statusLabel = a.status === "waiting_marks" ? "Waiting for marks" : a.status.replace(/_/g, " ").replace(/^\w/, (c) => c.toUpperCase());
+              const detail = [a.subject, ...(a.classes || []), teacherDate(slot?.date)].filter(Boolean).join(" · ");
+              return (
+                <li key={a.id} className={teacherCard}>
+                  <div>
+                    <h2 className="text-base font-bold break-words">
+                      <Link href={href} className="hover:text-primary hover:underline">{a.title}</Link>
+                    </h2>
+                    {detail && <p className="mt-1 text-sm break-words text-muted-foreground">{detail}</p>}
+                    <p className="mt-1.5 text-xs font-semibold text-primary">{statusLabel}</p>
+                  </div>
+                  <div className={teacherCardFooter}>
+                    <Link href={href} className={teacherActionNeutral}>View</Link>
+                    <Link href={`${href}?tab=results`} className={teacherActionNeutral}>Results</Link>
+                    <Can permission="marks.evaluate">
+                      <Link href={`/evaluate-marks?assessmentId=${a.id}`} className={teacherAction}>Enter marks</Link>
+                    </Can>
+                    <Can permission="exams.delete">
+                      <button type="button" className={teacherActionDelete} onClick={() => setDeleteId(a.id)}>Delete</button>
+                    </Can>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        )
+      ) : (
+        <AdminSurface className="p-2 sm:p-4">
+          <DataTable
+            columns={columns}
+            data={assessments}
+            loading={isLoading}
+            emptyMessage="No tests found."
+            mobileCardRender={(a) => {
+              const href = `/exams/${a.slug || a.id}`;
+              return (
+                <div className="space-y-2 text-sm">
+                  <div className="font-bold break-words">{a.title}</div>
+                  <div className="text-xs text-muted-foreground">{[a.subject, `${a.totalMarks} marks`, a.status.replace(/_/g, " ")].filter(Boolean).join(" · ")}</div>
+                  <div className="flex flex-wrap gap-3 border-t pt-2">
+                    <Link href={`${href}?tab=results`} className={teacherActionNeutral}>Results</Link>
+                    <Can permission="marks.evaluate"><Link href={`/evaluate-marks?assessmentId=${a.id}`} className={teacherAction}>Enter marks</Link></Can>
+                    <Can permission="exams.delete"><button type="button" className={teacherActionDelete} onClick={() => setDeleteId(a.id)}>Delete</button></Can>
+                  </div>
+                </div>
+              );
+            }}
+          />
+        </AdminSurface>
+      )}
 
       <Dialog open={createOpen} onOpenChange={setCreateOpen}>
         <DialogContent className="max-w-lg rounded-3xl p-6 max-h-[90vh] overflow-y-auto">
-          <DialogHeader><DialogTitle className="text-lg font-bold">Create Assessment</DialogTitle></DialogHeader>
+          <DialogHeader><DialogTitle>Add test</DialogTitle></DialogHeader>
           <div className="space-y-3 py-2 text-xs">
             <div className="grid grid-cols-3 gap-3">
               <div className="col-span-2">
@@ -391,8 +438,8 @@ export function AdminExamsView() {
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setCreateOpen(false)} className="rounded-full h-10 text-xs">Cancel</Button>
-            <Button onClick={() => createMutation.mutate()} disabled={!title || !subjectId || !selectedClassId || !date || createMutation.isPending} className="rounded-full h-10 px-5 text-xs">
-              {createMutation.isPending ? "Creating..." : "Create"}
+            <Button variant="success" onClick={() => createMutation.mutate()} disabled={!title || !subjectId || !selectedClassId || !date || createMutation.isPending} className="rounded-full h-10 px-5 text-xs">
+              {createMutation.isPending ? "Adding…" : "Add test"}
             </Button>
           </DialogFooter>
         </DialogContent>

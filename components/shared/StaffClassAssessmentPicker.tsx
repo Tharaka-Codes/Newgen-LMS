@@ -162,7 +162,7 @@ export function StaffClassAssessmentPicker({
               : "Assign to Assessments (Exams / Tests / Quizzes / Assignments):"}
           </label>
           {selectedClassIds.length > 0 && filteredAssessments.length > 0 && (
-            <span className="text-[10px] font-bold text-[#184880] bg-[#EBF3FE] px-2 py-0.5 rounded-full border border-[#DDE8F8] shrink-0">
+            <span className="text-[10px] font-bold text-primary bg-secondary px-2 py-0.5 rounded-full border border-border shrink-0">
               {filteredAssessments.length} matched
             </span>
           )}

@@ -201,15 +201,13 @@ export function IdleTimeout({ idleMinutes = 30 }: IdleTimeoutProps) {
       <AlertDialogContent className="rounded-3xl border border-border bg-card p-6 md:p-8 max-w-md shadow-2xl">
         <AlertDialogHeader className="space-y-3">
           <div className="flex items-center gap-3">
-            <div className="size-11 rounded-2xl bg-amber-500/10 text-amber-600 dark:text-amber-400 flex items-center justify-center">
-              <ShieldAlert className="size-6 stroke-[2]" />
-            </div>
+            <ShieldAlert aria-hidden="true" className="size-6 shrink-0 text-warm" />
             <div>
               <AlertDialogTitle className="text-xl font-bold tracking-tight text-foreground">
-                Session Timeout Warning
+                Session timeout warning
               </AlertDialogTitle>
               <span className="text-xs text-muted-foreground font-medium">
-                Danuma Security Notice
+                Security notice
               </span>
             </div>
           </div>

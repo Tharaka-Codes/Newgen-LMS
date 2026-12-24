@@ -57,7 +57,7 @@ export function ConfirmDialog({
           <AlertDialogAction
             onClick={handleConfirm}
             disabled={loading}
-            className={isDestructive ? "bg-destructive text-destructive-foreground hover:opacity-90" : ""}
+            className={isDestructive ? "bg-destructive text-destructive-foreground hover:bg-destructive/90" : ""}
           >
             {loading ? "Please wait..." : confirmLabel}
           </AlertDialogAction>

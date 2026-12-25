@@ -1,92 +1,120 @@
-import { defineRoute } from "@/core/http/defineRoute";
-import { CentersService } from "@/modules/centers/service";
-import { z } from "zod";
+import { connectDB } from "@/core/db";
+import { createRequestId, forbidden } from "@/core/errors";
+import { jsonError, jsonOk, parseJsonBody } from "@/core/http";
+import { requireAuth } from "@/core/auth";
+import { createCenterSchema } from "@/core/schemas";
+import { recordAudit } from "@/core/audit";
+import { slugify } from "@/lib/format";
+import { Center } from "@/modules/organizations/models";
 
-const createCenterSchema = z.object({
-  name: z.string().min(2, "Name must be at least 2 characters"),
-  address: z.string().optional(),
-  phone: z.string().optional(),
-  timezone: z.string().default("Asia/Colombo"),
-});
+export async function GET() {
+  const requestId = createRequestId();
+  try {
+    const ctx = await requireAuth();
+    await connectDB();
 
-const updateCenterSchema = z.object({
-  id: z.string(),
-  name: z.string().min(2, "Name must be at least 2 characters"),
-  address: z.string().optional(),
-  phone: z.string().optional(),
-  timezone: z.string().default("Asia/Colombo"),
-});
-
-const deleteCenterQuerySchema = z.object({
-  id: z.string().optional(),
-});
-
-export const GET = defineRoute({
-  permission: "centers.view",
-  handler: async ({ session }) => {
-    if (session?.role === "super_admin" || session?.role === "admin") {
-      const centers = await CentersService.listCenters();
-      return { data: centers };
+    if (ctx.platformRole === "super_admin") {
+      const all = await Center.find().sort({ isMain: -1, name: 1 }).lean();
+      return jsonOk(
+        {
+          centers: all.map((c) => ({
+            id: c._id.toString(),
+            organizationId: c.organizationId.toString(),
+            name: c.name,
+            slug: c.slug,
+            isMain: c.isMain,
+            timezone: c.timezone,
+            address: c.address ?? "",
+            phone: c.phone ?? "",
+            status: c.status,
+          })),
+        },
+        200,
+        requestId
+      );
     }
-    const center = await CentersService.getCenter(session?.centerId);
-    return { data: center ? [center] : [] };
-  },
-});
 
-export const POST = defineRoute({
-  permission: "centers.create",
-  bodySchema: createCenterSchema,
-  auditAction: "center.create",
-  auditResource: {
-    type: "Center",
-    getId: (ctx) => (ctx as unknown as { result?: { _id: string } })?.result?._id,
-  },
-  auditSummary: ({ body }) => `Created education center: ${body.name}`,
-  handler: async ({ body, session }) => {
-    const created = await CentersService.createCenter(body, session?.sub);
-    return { data: created };
-  },
-});
-
-export const PUT = defineRoute({
-  permission: "centers.update",
-  bodySchema: updateCenterSchema,
-  auditAction: "center.update",
-  auditResource: {
-    type: "Center",
-    getId: ({ body }) => body.id,
-  },
-  auditSummary: ({ body }) => `Updated center profile: ${body.name}`,
-  handler: async ({ body }) => {
-    const { id, ...data } = body;
-    const updated = await CentersService.updateCenter(id, data);
-    return { data: updated };
-  },
-});
-
-export const DELETE = defineRoute({
-  permission: "centers.delete",
-  querySchema: deleteCenterQuerySchema,
-  auditAction: "center.delete",
-  auditResource: {
-    type: "Center",
-    getId: ({ query }) => query.id,
-  },
-  auditSummary: ({ query }) => `Deleted education center: ${query.id}`,
-  handler: async ({ query, req }) => {
-    let id = query.id;
-    if (!id) {
-      try {
-        const body = await req.json();
-        id = body.id;
-      } catch {
-        // No body
-      }
+    if (!ctx.organizationObjectId) {
+      return jsonOk({ centers: [] }, 200, requestId);
     }
-    if (!id) {
-      throw new Error("Center ID is required");
+
+    const query =
+      ctx.activeRole === "owner"
+        ? { organizationId: ctx.organizationObjectId, status: "active" as const }
+        : {
+            _id: { $in: ctx.availableCenters.map((c) => c.centerId) },
+            organizationId: ctx.organizationObjectId,
+            status: "active" as const,
+          };
+
+    const centers = await Center.find(query).sort({ isMain: -1, name: 1 }).lean();
+    return jsonOk(
+      {
+        centers: centers.map((c) => ({
+          id: c._id.toString(),
+          organizationId: c.organizationId.toString(),
+          name: c.name,
+          slug: c.slug,
+          isMain: c.isMain,
+          timezone: c.timezone,
+          address: c.address ?? "",
+          phone: c.phone ?? "",
+          status: c.status,
+        })),
+      },
+      200,
+      requestId
+    );
+  } catch (err) {
+    return jsonError(err, requestId);
+  }
+}
+
+export async function POST(request: Request) {
+  const requestId = createRequestId();
+  try {
+    const ctx = await requireAuth();
+    if (ctx.activeRole !== "owner" || !ctx.organizationObjectId) {
+      throw forbidden("Only the organization owner can create sub-centers.");
     }
-    await CentersService.deleteCenter(id);
-    return { success: true };
-  },
-});
+
+    await connectDB();
+    const input = await parseJsonBody(request, createCenterSchema);
+    const center = await Center.create({
+      organizationId: ctx.organizationObjectId,
+      name: input.name,
+      slug: slugify(input.name, true),
+      isMain: false,
+      timezone: input.timezone,
+      address: input.address || "",
+      phone: input.phone || "",
+      status: "active",
+    });
+
+    await recordAudit({
+      actorUserId: ctx.userObjectId,
+      actorRole: ctx.activeRole,
+      organizationId: ctx.organizationObjectId,
+      centerId: center._id,
+      action: "center.create",
+      resourceType: "center",
+      resourceId: center._id.toString(),
+      outcome: "success",
+      requestId,
+    });
+
+    return jsonOk(
+      {
+        id: center._id.toString(),
+        name: center.name,
+        slug: center.slug,
+        isMain: center.isMain,
+        timezone: center.timezone,
+      },
+      201,
+      requestId
+    );
+  } catch (err) {
+    return jsonError(err, requestId);
+  }
+}

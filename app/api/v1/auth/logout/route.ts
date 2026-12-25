@@ -1,29 +1,31 @@
-import { NextResponse } from "next/server";
-import { defineRoute } from "@/core/http/defineRoute";
-import { revokeSession, COOKIE_NAME } from "@/core/auth/session";
+import { createRequestId } from "@/core/errors";
+import { jsonError, jsonOk } from "@/core/http";
+import { assertTrustedOrigin } from "@/core/csrf";
+import { getOptionalAuthContext } from "@/core/auth";
+import { clearSessionCookie, revokeSessionById } from "@/core/session";
+import { recordAudit } from "@/core/audit";
 
-export const POST = defineRoute({
-  requireAuth: false,
-  handler: async ({ session }) => {
-    if (session?.jti) {
-      await revokeSession(session.jti);
-    }
-
-    const response = NextResponse.json({ data: { success: true } });
-    const cookieNames = [COOKIE_NAME, "newgen_session", "__Host-newgen_session"];
-    for (const name of cookieNames) {
-      response.cookies.set({
-        name,
-        value: "",
-        httpOnly: true,
-        secure: process.env.NODE_ENV === "production",
-        sameSite: "lax",
-        maxAge: 0,
-        expires: new Date(0),
-        path: "/",
+export async function POST(request: Request) {
+  const requestId = createRequestId();
+  try {
+    assertTrustedOrigin(request);
+    const ctx = await getOptionalAuthContext();
+    if (ctx) {
+      await revokeSessionById(ctx.sessionId, ctx.userId);
+      await recordAudit({
+        actorUserId: ctx.userObjectId,
+        actorRole: ctx.activeRole,
+        action: "auth.logout",
+        resourceType: "session",
+        resourceId: ctx.sessionId,
+        outcome: "success",
+        requestId,
       });
     }
-
+    const response = jsonOk({ signedOut: true }, 200, requestId);
+    clearSessionCookie(response);
     return response;
-  },
-});
+  } catch (err) {
+    return jsonError(err, requestId);
+  }
+}

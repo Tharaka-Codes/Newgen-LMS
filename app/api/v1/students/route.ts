@@ -1,65 +1,187 @@
-import { NextResponse } from "next/server";
-import { defineRoute } from "@/core/http/defineRoute";
-import { UserService } from "@/modules/users/service";
-import { createUserSchema, listQuerySchema } from "@/modules/users/schema";
-import { ClassModel } from "@/modules/classes/model";
-import mongoose from "mongoose";
+import { connectDB } from "@/core/db";
+import { conflict, createRequestId, forbidden } from "@/core/errors";
+import { jsonError, jsonOk, parseJsonBody } from "@/core/http";
+import { buildTeacherScopeFilter, requireCenterScope } from "@/core/auth";
+import { studentInputSchema } from "@/core/schemas";
+import { digestToken, generateOpaqueToken, generateSetupCode, hashPassword, normalizeLogin } from "@/core/password";
+import { recordAudit } from "@/core/audit";
+import { normalizeAdmissionNumber } from "@/lib/format";
+import { Enrollment } from "@/modules/learning/models";
+import { CenterAssignment, Membership, SetupToken, StudentProfile, User } from "@/modules/users/models";
 
-export const GET = defineRoute({
-  permission: "students.view",
-  querySchema: listQuerySchema,
-  handler: async ({ session, query }) => {
-    let teacherClassesOnly: string[] | undefined;
-
-    // If teacher, restrict to students in own classes
-    if (session?.role === "teacher") {
-      const myClasses = await ClassModel.find({
-        teacherId: new mongoose.Types.ObjectId(session.sub),
-        deletedAt: null,
-      }).select("_id");
-      teacherClassesOnly = myClasses.map((c) => c._id.toString());
+export async function GET(request: Request) {
+  const requestId = createRequestId();
+  try {
+    const ctx = await requireCenterScope();
+    if (!["teacher", "owner", "branch_admin"].includes(ctx.activeRole)) {
+      throw forbidden();
     }
 
-    const result = await UserService.listStudents({
-      centerId: session?.centerId || "",
-      page: query.page,
-      limit: query.limit,
-      search: query.search,
-      status: query.status,
-      classId: query.classId,
-      group: query.group,
-      teacherId: session?.role === "teacher" ? session.sub : undefined,
-      teacherClassesOnly,
+    await connectDB();
+    const url = new URL(request.url);
+    const search = (url.searchParams.get("q") || "").trim().toLowerCase();
+
+    let profileFilter: Record<string, unknown> = {
+      organizationId: ctx.organizationObjectId,
+      status: "active",
+    };
+
+    if (ctx.activeRole === "teacher") {
+      // STRICT §2A.5: Do NOT expose a center-wide student directory to teachers.
+      // Only return students this teacher created OR enrolled in their own classes.
+      const myEnrollments = await Enrollment.find({
+        ...buildTeacherScopeFilter(ctx),
+        status: "active",
+      })
+        .select("studentId")
+        .lean();
+      const enrolledIds = myEnrollments.map((e) => e.studentId);
+      profileFilter = {
+        organizationId: ctx.organizationObjectId,
+        status: "active",
+        $or: [{ _id: { $in: enrolledIds } }, { createdBy: ctx.userObjectId }],
+      };
+    }
+
+    const profiles = await StudentProfile.find(profileFilter).lean();
+    const userIds = profiles.map((p) => p.userId);
+    const users = await User.find({ _id: { $in: userIds } })
+      .select("displayName login status")
+      .lean();
+    const userMap = new Map(users.map((u) => [u._id.toString(), u]));
+
+    let rows = profiles.map((p) => {
+      const u = userMap.get(p.userId.toString());
+      return {
+        id: p._id.toString(),
+        userId: p.userId.toString(),
+        displayName: u?.displayName ?? "Student",
+        login: u?.login ?? "",
+        admissionNumber: p.admissionNumber,
+        grade: p.grade,
+        status: u?.status ?? "active",
+      };
     });
 
-    return result;
-  },
-});
-
-export const POST = defineRoute({
-  permission: "students.create",
-  bodySchema: createUserSchema,
-  auditAction: "students.create",
-  auditResource: { type: "Student" },
-  auditSummary: ({ session, body }) => `${session?.name} created a new student: ${body.name}`,
-  handler: async ({ session, body }) => {
-    if (!session) {
-      return NextResponse.json({ error: { code: "UNAUTHORIZED", message: "Not signed in" } }, { status: 401 });
+    if (search) {
+      rows = rows.filter(
+        (r) =>
+          r.displayName.toLowerCase().includes(search) ||
+          r.admissionNumber.toLowerCase().includes(search) ||
+          r.login.toLowerCase().includes(search)
+      );
     }
 
-    const { user, temporaryPassword } = await UserService.createUser(
-      { id: session.sub, role: session.role, centerId: session.centerId },
-      { ...body, role: "student" }
-    );
+    rows.sort((a, b) => a.displayName.localeCompare(b.displayName));
+    return jsonOk({ students: rows }, 200, requestId);
+  } catch (err) {
+    return jsonError(err, requestId);
+  }
+}
 
-    return {
-      data: {
-        id: user._id.toString(),
-        name: user.name,
-        username: user.username,
-        email: user.email,
-        temporaryPassword,
+export async function POST(request: Request) {
+  const requestId = createRequestId();
+  try {
+    const ctx = await requireCenterScope();
+    if (!["teacher", "owner", "branch_admin"].includes(ctx.activeRole)) {
+      throw forbidden();
+    }
+
+    await connectDB();
+    const input = await parseJsonBody(request, studentInputSchema);
+    const normalizedAdmissionNumber = normalizeAdmissionNumber(input.admissionNumber);
+
+    const existingProfile = await StudentProfile.findOne({
+      organizationId: ctx.organizationObjectId,
+      normalizedAdmissionNumber,
+      status: "active",
+    }).lean();
+    if (existingProfile) {
+      throw conflict("A student with this admission number already exists.");
+    }
+
+    const rawLogin = input.login?.trim() || `stu.${normalizedAdmissionNumber.toLowerCase().replace(/[^a-z0-9]/g, "")}`;
+    const login = normalizeLogin(rawLogin);
+
+    const existingUser = await User.findOne({ login }).lean();
+    if (existingUser) {
+      throw conflict("An account with this login ID already exists.");
+    }
+
+    const setupCode = generateSetupCode();
+    const passwordHash = await hashPassword(generateOpaqueToken(24));
+
+    const user = await User.create({
+      login,
+      displayName: input.displayName,
+      passwordHash,
+      platformRole: "none",
+      status: "invited",
+      mustChangePassword: true,
+    });
+
+    const membership = await Membership.create({
+      organizationId: ctx.organizationObjectId,
+      userId: user._id,
+      organizationRole: "student",
+      status: "active",
+    });
+
+    await CenterAssignment.create({
+      organizationId: ctx.organizationObjectId,
+      centerId: ctx.centerObjectId,
+      membershipId: membership._id,
+      userId: user._id,
+      role: "student",
+      status: "active",
+    });
+
+    const profile = await StudentProfile.create({
+      organizationId: ctx.organizationObjectId,
+      membershipId: membership._id,
+      userId: user._id,
+      admissionNumber: input.admissionNumber.trim(),
+      normalizedAdmissionNumber,
+      grade: input.grade,
+      guardianName: input.guardianName || "",
+      guardianPhone: input.guardianPhone || "",
+      status: "active",
+      createdBy: ctx.userObjectId,
+    });
+
+    await SetupToken.create({
+      purpose: "activate",
+      userId: user._id,
+      digest: digestToken(setupCode.toUpperCase()),
+      expiresAt: new Date(Date.now() + 14 * 86_400_000),
+      createdBy: ctx.userObjectId,
+    });
+
+    await recordAudit({
+      actorUserId: ctx.userObjectId,
+      actorRole: ctx.activeRole,
+      organizationId: ctx.organizationObjectId,
+      centerId: ctx.centerObjectId,
+      action: "student.create",
+      resourceType: "studentProfile",
+      resourceId: profile._id.toString(),
+      outcome: "success",
+      requestId,
+    });
+
+    return jsonOk(
+      {
+        id: profile._id.toString(),
+        displayName: user.displayName,
+        login: user.login,
+        admissionNumber: profile.admissionNumber,
+        grade: profile.grade,
+        setupCode,
       },
-    };
-  },
-});
+      201,
+      requestId
+    );
+  } catch (err) {
+    return jsonError(err, requestId);
+  }
+}

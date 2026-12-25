@@ -1,8 +1,8 @@
 "use client";
 
 import * as React from "react";
-import { ThemeProvider as NextThemesProvider } from "next-themes";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { TooltipProvider } from "@/components/ui/tooltip";
 import { Toaster } from "sonner";
 
 export function Providers({ children }: { children: React.ReactNode }) {
@@ -11,31 +11,27 @@ export function Providers({ children }: { children: React.ReactNode }) {
       new QueryClient({
         defaultOptions: {
           queries: {
-            staleTime: 30 * 1000,
+            staleTime: 15_000,
             refetchOnWindowFocus: false,
+            retry: 1,
           },
         },
       })
   );
 
   return (
-    <NextThemesProvider
-      attribute="class"
-      defaultTheme="light"
-      forcedTheme="light"
-      enableSystem={false}
-      disableTransitionOnChange
-    >
-      <QueryClientProvider client={queryClient}>
+    <QueryClientProvider client={queryClient}>
+      <TooltipProvider>
         {children}
         <Toaster
-          position="top-right"
+          position="top-center"
+          richColors
+          closeButton
           toastOptions={{
-            className:
-              "!bg-card !text-foreground !border !border-border !rounded-2xl !text-base !font-sans !shadow-xl !p-4",
+            className: "text-base font-medium rounded-2xl",
           }}
         />
-      </QueryClientProvider>
-    </NextThemesProvider>
+      </TooltipProvider>
+    </QueryClientProvider>
   );
 }

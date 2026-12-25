@@ -1,93 +1,227 @@
-import { NextResponse } from "next/server";
-import { defineRoute } from "@/core/http/defineRoute";
-import { ClassService } from "@/modules/classes/service";
-import { ClassModel } from "@/modules/classes/model";
-import { canAccessClass } from "@/core/rbac/policies";
-import { updateClassSchema } from "@/modules/classes/schema";
-import mongoose from "mongoose";
+import { connectDB, isValidObjectId, toObjectId } from "@/core/db";
+import { createRequestId, forbidden, notFound } from "@/core/errors";
+import { assertTrustedOrigin } from "@/core/csrf";
+import { jsonError, jsonOk, parseJsonBody } from "@/core/http";
+import { buildTeacherScopeFilter, hasStaffGrant, requireCenterScope } from "@/core/auth";
+import { classInputSchema } from "@/core/schemas";
+import { recordAudit } from "@/core/audit";
+import { ClassModel, Enrollment, Subject } from "@/modules/learning/models";
+import { StudentProfile, User } from "@/modules/users/models";
 
-export const GET = defineRoute({
-  permission: "classes.view",
-  handler: async ({ session, params }) => {
-    const c = await ClassModel.findOne(
-      mongoose.isValidObjectId(params.id)
-        ? { $or: [{ _id: new mongoose.Types.ObjectId(params.id) }, { slug: params.id }], deletedAt: null }
-        : { slug: params.id, deletedAt: null }
-    ).lean();
+async function findAuthorizedClass(ctx: Awaited<ReturnType<typeof requireCenterScope>>, idOrSlug: string) {
+  const query: Record<string, unknown> = {
+    organizationId: ctx.organizationObjectId,
+    centerId: ctx.centerObjectId,
+    status: "active",
+  };
+  if (isValidObjectId(idOrSlug)) {
+    query._id = toObjectId(idOrSlug);
+  } else {
+    query.slug = idOrSlug.toLowerCase();
+  }
 
-    if (!c) {
-      return NextResponse.json({ error: { code: "NOT_FOUND", message: "Class not found" } }, { status: 404 });
+  if (ctx.activeRole === "teacher") {
+    Object.assign(query, buildTeacherScopeFilter(ctx));
+  }
+
+  const cls = await ClassModel.findOne(query).lean();
+  if (!cls) return null;
+
+  if (ctx.activeRole === "staff") {
+    const allowed = await hasStaffGrant({
+      ctx,
+      targetType: "class",
+      targetId: cls._id.toString(),
+      action: "view",
+    });
+    if (!allowed) return null;
+  }
+
+  if (ctx.activeRole === "student") {
+    if (!ctx.studentProfileId) return null;
+    const enrolled = await Enrollment.exists({
+      classId: cls._id,
+      studentId: toObjectId(ctx.studentProfileId),
+      status: "active",
+    });
+    if (!enrolled) return null;
+  }
+
+  return cls;
+}
+
+export async function GET(
+  _request: Request,
+  context: { params: Promise<{ id: string }> }
+) {
+  const requestId = createRequestId();
+  try {
+    const ctx = await requireCenterScope();
+    const { id } = await context.params;
+    await connectDB();
+
+    const cls = await findAuthorizedClass(ctx, id);
+    if (!cls) throw notFound(); // Uniform 404 for inaccessible or nonexistent class
+
+    const [subject, enrollments] = await Promise.all([
+      Subject.findById(cls.subjectId).select("name code").lean(),
+      ctx.activeRole === "student"
+        ? Promise.resolve([])
+        : Enrollment.find({
+            classId: cls._id,
+            status: "active",
+            ...(ctx.activeRole === "teacher" ? { teacherOwnerId: ctx.userObjectId } : {}),
+          }).lean(),
+    ]);
+
+    const studentIds = enrollments.map((e) => e.studentId);
+    const profiles =
+      studentIds.length > 0
+        ? await StudentProfile.find({ _id: { $in: studentIds } }).lean()
+        : [];
+    const users =
+      profiles.length > 0
+        ? await User.find({ _id: { $in: profiles.map((p) => p.userId) } })
+            .select("displayName login")
+            .lean()
+        : [];
+    const userMap = new Map(users.map((u) => [u._id.toString(), u]));
+    const profileMap = new Map(profiles.map((p) => [p._id.toString(), p]));
+
+    return jsonOk(
+      {
+        class: {
+          id: cls._id.toString(),
+          slug: cls.slug,
+          title: cls.title,
+          subjectId: cls.subjectId.toString(),
+          subjectName: subject?.name ?? "Subject",
+          grade: cls.grade,
+          term: cls.term,
+          room: cls.room ?? "",
+          schedule: cls.schedule,
+          rankingsEnabled: cls.rankingsEnabled,
+          revision: cls.revision,
+        },
+        roster: enrollments.map((e) => {
+          const p = profileMap.get(e.studentId.toString());
+          const u = p ? userMap.get(p.userId.toString()) : null;
+          return {
+            enrollmentId: e._id.toString(),
+            studentId: e.studentId.toString(),
+            displayName: u?.displayName ?? "Student",
+            login: u?.login ?? "",
+            admissionNumber: p?.admissionNumber ?? "",
+            grade: p?.grade ?? cls.grade,
+            joinedAt: e.joinedAt,
+          };
+        }),
+      },
+      200,
+      requestId
+    );
+  } catch (err) {
+    return jsonError(err, requestId);
+  }
+}
+
+export async function PATCH(
+  request: Request,
+  context: { params: Promise<{ id: string }> }
+) {
+  const requestId = createRequestId();
+  try {
+    const ctx = await requireCenterScope();
+    if (!["teacher", "owner", "branch_admin"].includes(ctx.activeRole)) {
+      throw forbidden();
     }
+    const { id } = await context.params;
+    await connectDB();
+    const cls = await findAuthorizedClass(ctx, id);
+    if (!cls) throw notFound();
 
-    if (session) {
-      const allowed = await canAccessClass({ id: session.sub, role: session.role }, c._id.toString());
-      if (!allowed) {
-        return NextResponse.json({ error: { code: "FORBIDDEN", message: "Access denied" } }, { status: 403 });
+    const input = await parseJsonBody(request, classInputSchema);
+
+    // Never allow teachers to reassign teacherOwnerId or reparent to another center
+    await ClassModel.updateOne(
+      {
+        _id: cls._id,
+        organizationId: ctx.organizationObjectId,
+        centerId: ctx.centerObjectId,
+        ...(ctx.activeRole === "teacher" ? { teacherOwnerId: ctx.userObjectId } : {}),
+      },
+      {
+        $set: {
+          title: input.title,
+          subjectId: toObjectId(input.subjectId),
+          grade: input.grade,
+          term: input.term,
+          room: input.room || "",
+          rankingsEnabled: input.rankingsEnabled,
+          schedule: input.schedule,
+        },
+        $inc: { revision: 1 },
       }
+    );
+
+    await recordAudit({
+      actorUserId: ctx.userObjectId,
+      actorRole: ctx.activeRole,
+      organizationId: ctx.organizationObjectId,
+      centerId: ctx.centerObjectId,
+      action: "class.update",
+      resourceType: "class",
+      resourceId: cls._id.toString(),
+      outcome: "success",
+      requestId,
+    });
+
+    return jsonOk({ updated: true }, 200, requestId);
+  } catch (err) {
+    return jsonError(err, requestId);
+  }
+}
+
+export async function DELETE(
+  request: Request,
+  context: { params: Promise<{ id: string }> }
+) {
+  const requestId = createRequestId();
+  try {
+    assertTrustedOrigin(request);
+    const ctx = await requireCenterScope();
+    if (!["teacher", "owner", "branch_admin"].includes(ctx.activeRole)) {
+      throw forbidden();
     }
+    const { id } = await context.params;
+    await connectDB();
+    const cls = await findAuthorizedClass(ctx, id);
+    if (!cls) throw notFound();
 
-    const details = await ClassService.getClassDetails(c._id.toString());
-    return { data: details };
-  },
-});
+    await ClassModel.updateOne(
+      {
+        _id: cls._id,
+        organizationId: ctx.organizationObjectId,
+        centerId: ctx.centerObjectId,
+        ...(ctx.activeRole === "teacher" ? { teacherOwnerId: ctx.userObjectId } : {}),
+      },
+      { $set: { status: "archived" }, $inc: { revision: 1 } }
+    );
 
-export const PATCH = defineRoute({
-  permission: "classes.update",
-  bodySchema: updateClassSchema,
-  auditAction: "classes.update",
-  auditResource: { type: "Class" },
-  auditSummary: ({ session, params }) => `${session?.name} updated class: ${params.id}`,
-  handler: async ({ session, params, body }) => {
-    if (!session) {
-      return NextResponse.json({ error: { code: "UNAUTHORIZED", message: "Not signed in" } }, { status: 401 });
-    }
+    await recordAudit({
+      actorUserId: ctx.userObjectId,
+      actorRole: ctx.activeRole,
+      organizationId: ctx.organizationObjectId,
+      centerId: ctx.centerObjectId,
+      action: "class.archive",
+      resourceType: "class",
+      resourceId: cls._id.toString(),
+      outcome: "success",
+      requestId,
+    });
 
-    const c = await ClassModel.findOne(
-      mongoose.isValidObjectId(params.id)
-        ? { $or: [{ _id: new mongoose.Types.ObjectId(params.id) }, { slug: params.id }], deletedAt: null }
-        : { slug: params.id, deletedAt: null }
-    ).lean();
-
-    if (!c) {
-      return NextResponse.json({ error: { code: "NOT_FOUND", message: "Class not found" } }, { status: 404 });
-    }
-
-    const allowed = await canAccessClass({ id: session.sub, role: session.role }, c._id.toString());
-    if (!allowed) {
-      return NextResponse.json({ error: { code: "FORBIDDEN", message: "Access denied" } }, { status: 403 });
-    }
-
-    const updated = await ClassService.updateClass(c._id.toString(), body);
-    return { data: updated };
-  },
-});
-
-export const DELETE = defineRoute({
-  permission: "classes.delete",
-  auditAction: "classes.delete",
-  auditResource: { type: "Class" },
-  auditSummary: ({ session, params }) => `${session?.name} deleted class: ${params.id}`,
-  handler: async ({ session, params }) => {
-    if (!session) {
-      return NextResponse.json({ error: { code: "UNAUTHORIZED", message: "Not signed in" } }, { status: 401 });
-    }
-
-    const c = await ClassModel.findOne(
-      mongoose.isValidObjectId(params.id)
-        ? { $or: [{ _id: new mongoose.Types.ObjectId(params.id) }, { slug: params.id }], deletedAt: null }
-        : { slug: params.id, deletedAt: null }
-    ).lean();
-
-    if (!c) {
-      return NextResponse.json({ error: { code: "NOT_FOUND", message: "Class not found" } }, { status: 404 });
-    }
-
-    const allowed = await canAccessClass({ id: session.sub, role: session.role }, c._id.toString());
-    if (!allowed) {
-      return NextResponse.json({ error: { code: "FORBIDDEN", message: "Access denied" } }, { status: 403 });
-    }
-
-    await ClassService.deleteClass(c._id.toString(), session.sub);
-    return { data: { success: true, message: "Class deleted successfully" } };
-  },
-});
+    return jsonOk({ deleted: true }, 200, requestId);
+  } catch (err) {
+    return jsonError(err, requestId);
+  }
+}

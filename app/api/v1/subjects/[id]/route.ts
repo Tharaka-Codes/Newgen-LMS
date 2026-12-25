@@ -1,30 +1,126 @@
-import { NextResponse } from "next/server";
-import { defineRoute } from "@/core/http/defineRoute";
-import { SubjectService } from "@/modules/subjects/service";
-import { updateSubjectSchema } from "@/modules/subjects/schema";
+import { connectDB, isValidObjectId, toObjectId } from "@/core/db";
+import { conflict, createRequestId, forbidden, notFound } from "@/core/errors";
+import { assertTrustedOrigin } from "@/core/csrf";
+import { jsonError, jsonOk, parseJsonBody } from "@/core/http";
+import { requireCenterScope } from "@/core/auth";
+import { subjectInputSchema } from "@/core/schemas";
+import { recordAudit } from "@/core/audit";
+import { normalizeCode } from "@/lib/format";
+import { ClassModel, Subject } from "@/modules/learning/models";
 
-export const PATCH = defineRoute({
-  permission: "subjects.update",
-  bodySchema: updateSubjectSchema,
-  auditAction: "subjects.update",
-  auditResource: { type: "Subject" },
-  auditSummary: ({ session, params, body }) => `${session?.name} updated subject ID: ${params.id} (${body.name || ""})`,
-  handler: async ({ params, body }) => {
-    const updated = await SubjectService.updateSubject(params.id, body);
-    return { data: updated };
-  },
-});
+export async function PATCH(
+  request: Request,
+  context: { params: Promise<{ id: string }> }
+) {
+  const requestId = createRequestId();
+  try {
+    const ctx = await requireCenterScope();
+    const { id } = await context.params;
+    if (!isValidObjectId(id)) throw notFound();
 
-export const DELETE = defineRoute({
-  permission: "subjects.delete",
-  auditAction: "subjects.delete",
-  auditResource: { type: "Subject" },
-  auditSummary: ({ session, params }) => `${session?.name} deleted subject ID: ${params.id}`,
-  handler: async ({ session, params }) => {
-    if (!session) {
-      return NextResponse.json({ error: { code: "UNAUTHORIZED", message: "Not signed in" } }, { status: 401 });
+    await connectDB();
+    const subject = await Subject.findOne({
+      _id: toObjectId(id),
+      organizationId: ctx.organizationObjectId,
+      centerId: ctx.centerObjectId,
+    });
+    if (!subject) throw notFound();
+
+    const isAdmin = ["owner", "branch_admin"].includes(ctx.activeRole);
+    const isOwnTeacher =
+      ctx.activeRole === "teacher" &&
+      subject.ownerTeacherId?.toString() === ctx.userId;
+    if (!isAdmin && !isOwnTeacher) {
+      throw forbidden("Only center administrators or the subject creator can edit this subject.");
     }
-    await SubjectService.deleteSubject(params.id, session.sub);
-    return { data: { success: true, message: "Subject deleted successfully" } };
-  },
-});
+
+    if (!isAdmin) {
+      // Do not allow a teacher to edit a subject used by other teachers' classes
+      const usedByOthers = await ClassModel.exists({
+        subjectId: subject._id,
+        teacherOwnerId: { $ne: ctx.userObjectId },
+      });
+      if (usedByOthers) {
+        throw conflict("This subject is shared with other classes. Ask an administrator to edit it.");
+      }
+    }
+
+    const input = await parseJsonBody(request, subjectInputSchema);
+    subject.name = input.name;
+    subject.code = input.code.trim();
+    subject.normalizedCode = normalizeCode(input.code);
+    subject.grades = input.grades;
+    subject.description = input.description || "";
+    await subject.save();
+
+    await recordAudit({
+      actorUserId: ctx.userObjectId,
+      actorRole: ctx.activeRole,
+      organizationId: ctx.organizationObjectId,
+      centerId: ctx.centerObjectId,
+      action: "subject.update",
+      resourceType: "subject",
+      resourceId: subject._id.toString(),
+      outcome: "success",
+      requestId,
+    });
+
+    return jsonOk({ id: subject._id.toString(), name: subject.name }, 200, requestId);
+  } catch (err) {
+    return jsonError(err, requestId);
+  }
+}
+
+export async function DELETE(
+  request: Request,
+  context: { params: Promise<{ id: string }> }
+) {
+  const requestId = createRequestId();
+  try {
+    assertTrustedOrigin(request);
+    const ctx = await requireCenterScope();
+    const { id } = await context.params;
+    if (!isValidObjectId(id)) throw notFound();
+
+    await connectDB();
+    const subject = await Subject.findOne({
+      _id: toObjectId(id),
+      organizationId: ctx.organizationObjectId,
+      centerId: ctx.centerObjectId,
+    });
+    if (!subject) throw notFound();
+
+    const isAdmin = ["owner", "branch_admin"].includes(ctx.activeRole);
+    const isOwnTeacher =
+      ctx.activeRole === "teacher" &&
+      subject.ownerTeacherId?.toString() === ctx.userId;
+    if (!isAdmin && !isOwnTeacher) throw forbidden();
+
+    const classCount = await ClassModel.countDocuments({
+      subjectId: subject._id,
+      status: "active",
+    });
+    if (classCount > 0) {
+      throw conflict("Cannot delete a subject that still has active classes.");
+    }
+
+    subject.status = "archived";
+    await subject.save();
+
+    await recordAudit({
+      actorUserId: ctx.userObjectId,
+      actorRole: ctx.activeRole,
+      organizationId: ctx.organizationObjectId,
+      centerId: ctx.centerObjectId,
+      action: "subject.archive",
+      resourceType: "subject",
+      resourceId: subject._id.toString(),
+      outcome: "success",
+      requestId,
+    });
+
+    return jsonOk({ deleted: true }, 200, requestId);
+  } catch (err) {
+    return jsonError(err, requestId);
+  }
+}

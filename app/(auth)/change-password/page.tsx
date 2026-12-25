@@ -2,158 +2,114 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { ThemeSwitch } from "@/components/layout/ThemeSwitch";
-import { Card } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
-import { Button } from "@/components/ui/button";
-import { GraduationCap, Lock } from "lucide-react";
+import { useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
 import { toast } from "sonner";
+import type { z } from "zod";
+import { changePasswordInputSchema } from "@/core/schemas";
+import { ActionButton } from "@/components/shared/ActionButton";
+import { TextField } from "@/components/shared/TextField";
+
+type ChangePasswordValues = z.infer<typeof changePasswordInputSchema>;
 
 export default function ChangePasswordPage() {
   const router = useRouter();
-  const [currentPassword, setCurrentPassword] = React.useState("");
-  const [newPassword, setNewPassword] = React.useState("");
-  const [confirmPassword, setConfirmPassword] = React.useState("");
-  const [loading, setLoading] = React.useState(false);
-  const [errorMessage, setErrorMessage] = React.useState("");
+  const [serverError, setServerError] = React.useState<string | null>(null);
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setErrorMessage("");
+  const form = useForm<ChangePasswordValues>({
+    resolver: zodResolver(changePasswordInputSchema),
+    mode: "onBlur",
+    defaultValues: { currentPassword: "", newPassword: "", confirmPassword: "" },
+  });
 
-    if (newPassword.length < 10) {
-      setErrorMessage("New password must be at least 10 characters long.");
-      return;
-    }
-
-    if (newPassword !== confirmPassword) {
-      setErrorMessage("New passwords do not match.");
-      return;
-    }
-
-    setLoading(true);
-
+  async function onSubmit(values: ChangePasswordValues) {
+    setServerError(null);
     try {
       const res = await fetch("/api/v1/auth/change-password", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ currentPassword, newPassword, confirmPassword }),
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(values),
       });
-
       const json = await res.json();
-
       if (!res.ok) {
-        setErrorMessage(json.error?.message || "Failed to update password");
+        const msg = json?.error?.message || "Could not change password.";
+        setServerError(msg);
+        if (json?.error?.fieldErrors) {
+          for (const [k, v] of Object.entries(json.error.fieldErrors)) {
+            form.setError(k as keyof ChangePasswordValues, { message: String(v) });
+          }
+        }
+        toast.error(msg);
         return;
       }
-
-      toast.success("Password updated successfully");
+      toast.success("Password updated");
       router.push("/dashboard");
+      router.refresh();
     } catch {
-      setErrorMessage("Network error. Please try again.");
-    } finally {
-      setLoading(false);
+      setServerError("Network error. Please try again.");
+      toast.error("Network error. Please try again.");
     }
-  };
+  }
 
   return (
-    <div className="min-h-screen flex flex-col justify-between p-6 bg-background text-foreground">
-      <header className="flex items-center justify-between max-w-5xl w-full mx-auto py-2">
-        <div className="flex items-center gap-2.5">
-          <GraduationCap aria-hidden="true" className="size-7 text-primary shrink-0" />
-          <div>
-            <span className="font-semibold text-xl tracking-tight block">Danuma LMS</span>
-            <span className="text-xs text-muted-foreground font-medium block">
-              Education Center
-            </span>
-          </div>
-        </div>
-        <ThemeSwitch />
-      </header>
+    <main className="min-h-dvh bg-background flex items-center justify-center p-4">
+      <section className="w-full max-w-md rounded-[24px] border border-border bg-card p-6 sm:p-8 shadow-sm">
+        <h1 className="text-[1.75rem] font-bold text-foreground">Change password</h1>
+        <p className="mt-1 text-base text-muted-foreground">
+          Choose a new password to keep your account secure. Other devices will be signed out.
+        </p>
 
-      <main className="flex items-center justify-center my-auto py-8">
-        <Card className="w-full max-w-md rounded-3xl p-6 sm:p-8 border-border bg-card shadow-lg">
-          <div className="space-y-1.5 text-center pb-5">
-            <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground">
-              Set a new password
-            </h1>
-            <p className="text-sm text-muted-foreground">
-              Choose a new password with at least 10 characters.
-            </p>
-          </div>
-
-          <form onSubmit={handleSubmit} className="space-y-4">
-            {errorMessage && (
-              <div role="alert" className="rounded-2xl bg-destructive/10 border border-destructive/30 p-3.5 text-sm font-medium text-destructive text-center">
-                {errorMessage}
-              </div>
-            )}
-
-            <div className="space-y-2">
-              <label className="text-base font-medium text-foreground block pl-2">
-                Current Password
-              </label>
-              <div className="relative">
-                <Lock className="absolute left-4 top-1/2 -translate-y-1/2 size-5 text-muted-foreground pointer-events-none" />
-                <Input
-                  type="password"
-                  required
-                  placeholder="Your temporary or current password"
-                  value={currentPassword}
-                  onChange={(e) => setCurrentPassword(e.target.value)}
-                  className="pl-12 rounded-full h-12 text-base"
-                />
-              </div>
+        <form onSubmit={form.handleSubmit(onSubmit)} className="mt-6 space-y-4" noValidate>
+          {serverError && (
+            <div role="alert" className="rounded-2xl border border-destructive/30 bg-destructive-soft px-4 py-3 text-base text-destructive">
+              {serverError}
             </div>
-
-            <div className="space-y-2">
-              <label className="text-base font-medium text-foreground block pl-2">
-                New Password (minimum 10 characters)
-              </label>
-              <div className="relative">
-                <Lock className="absolute left-4 top-1/2 -translate-y-1/2 size-5 text-muted-foreground pointer-events-none" />
-                <Input
-                  type="password"
-                  required
-                  placeholder="••••••••••••"
-                  value={newPassword}
-                  onChange={(e) => setNewPassword(e.target.value)}
-                  className="pl-12 rounded-full h-12 text-base"
-                />
-              </div>
-            </div>
-
-            <div className="space-y-2">
-              <label className="text-base font-medium text-foreground block pl-2">
-                Confirm New Password
-              </label>
-              <div className="relative">
-                <Lock className="absolute left-4 top-1/2 -translate-y-1/2 size-5 text-muted-foreground pointer-events-none" />
-                <Input
-                  type="password"
-                  required
-                  placeholder="••••••••••••"
-                  value={confirmPassword}
-                  onChange={(e) => setConfirmPassword(e.target.value)}
-                  className="pl-12 rounded-full h-12 text-base"
-                />
-              </div>
-            </div>
-
-            <Button
-              type="submit"
-              disabled={loading}
-              className="w-full rounded-full h-12 text-base font-medium mt-6"
+          )}
+          <TextField
+            id="currentPassword"
+            type="password"
+            label="Current password"
+            required
+            error={form.formState.errors.currentPassword?.message}
+            {...form.register("currentPassword")}
+          />
+          <TextField
+            id="newPassword"
+            type="password"
+            label="New password"
+            hint="At least 8 characters"
+            required
+            error={form.formState.errors.newPassword?.message}
+            {...form.register("newPassword")}
+          />
+          <TextField
+            id="confirmPassword"
+            type="password"
+            label="Confirm new password"
+            required
+            error={form.formState.errors.confirmPassword?.message}
+            {...form.register("confirmPassword")}
+          />
+          <div className="flex flex-col-reverse gap-3 pt-1 sm:flex-row">
+            <ActionButton
+              type="button"
+              intent="neutral"
+              fullWidth
+              onClick={() => router.back()}
             >
-              {loading ? "Updating..." : "Save Password"}
-            </Button>
-          </form>
-        </Card>
-      </main>
-
-      <footer className="text-center text-sm text-muted-foreground py-4">
-        © Danuma LMS. All rights reserved.
-      </footer>
-    </div>
+              Cancel
+            </ActionButton>
+            <ActionButton
+              type="submit"
+              intent="edit"
+              fullWidth
+              loading={form.formState.isSubmitting}
+            >
+              Save changes
+            </ActionButton>
+          </div>
+        </form>
+      </section>
+    </main>
   );
 }

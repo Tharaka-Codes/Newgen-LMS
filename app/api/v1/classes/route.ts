@@ -1,46 +1,191 @@
-import { NextResponse } from "next/server";
-import { defineRoute } from "@/core/http/defineRoute";
-import { ClassService } from "@/modules/classes/service";
-import { createClassSchema } from "@/modules/classes/schema";
+import { connectDB, toObjectId } from "@/core/db";
+import { createRequestId, forbidden, notFound } from "@/core/errors";
+import { jsonError, jsonOk, parseJsonBody } from "@/core/http";
+import {
+  buildTeacherScopeFilter,
+  getStaffGrantedTargetIds,
+  requireCenterScope,
+} from "@/core/auth";
+import { classInputSchema } from "@/core/schemas";
+import { recordAudit } from "@/core/audit";
+import { slugify } from "@/lib/format";
+import { ClassModel, Enrollment, Subject } from "@/modules/learning/models";
+import { CenterAssignment } from "@/modules/users/models";
 
-export const GET = defineRoute({
-  permission: [
-    "classes.view",
-    "attendance.view",
-    "attendance.mark",
-    "attendance.create",
-    "marks.evaluate",
-    "marks.view",
-  ],
-  handler: async ({ session, req }) => {
-    const url = new URL(req.url);
-    const search = url.searchParams.get("search") || undefined;
-    const type = url.searchParams.get("type") || undefined;
-    const status = url.searchParams.get("status") || undefined;
+export async function GET(request: Request) {
+  const requestId = createRequestId();
+  try {
+    const ctx = await requireCenterScope();
+    await connectDB();
 
-    return ClassService.listClasses({
-      centerId: session?.centerId || "",
-      teacherId: session?.role === "teacher" ? session.sub : undefined,
-      staffId: session?.role === "staff" ? session.sub : undefined,
-      search,
-      type,
-      status,
-    });
-  },
-});
+    const url = new URL(request.url);
+    const search = (url.searchParams.get("q") || "").trim();
 
-export const POST = defineRoute({
-  permission: "classes.create",
-  bodySchema: createClassSchema,
-  auditAction: "classes.create",
-  auditResource: { type: "Class" },
-  auditSummary: ({ session, body }) => `${session?.name} created class: ${body.name}`,
-  handler: async ({ session, body }) => {
-    if (!session) {
-      return NextResponse.json({ error: { code: "UNAUTHORIZED", message: "Not signed in" } }, { status: 401 });
+    let scopeFilter: Record<string, unknown> = {
+      organizationId: ctx.organizationObjectId,
+      centerId: ctx.centerObjectId,
+      status: "active",
+    };
+
+    if (ctx.activeRole === "teacher") {
+      // Strict teacher isolation: ALWAYS constrain by teacherOwnerId before counts/projection/sort
+      scopeFilter = {
+        ...buildTeacherScopeFilter(ctx),
+        status: "active",
+      };
+    } else if (ctx.activeRole === "staff") {
+      const grantedClassIds = await getStaffGrantedTargetIds(ctx, "class");
+      scopeFilter._id = { $in: grantedClassIds };
+    } else if (ctx.activeRole === "student") {
+      if (!ctx.studentProfileId) {
+        return jsonOk({ classes: [] }, 200, requestId);
+      }
+      const enrollments = await Enrollment.find({
+        organizationId: ctx.organizationObjectId,
+        centerId: ctx.centerObjectId,
+        studentId: toObjectId(ctx.studentProfileId),
+        status: "active",
+      })
+        .select("classId")
+        .lean();
+      scopeFilter._id = { $in: enrollments.map((e) => e.classId) };
+    } else if (!["owner", "branch_admin"].includes(ctx.activeRole)) {
+      return jsonOk({ classes: [] }, 200, requestId);
     }
 
-    const newClass = await ClassService.createClass(session.centerId, body);
-    return { data: newClass };
-  },
-});
+    if (search) {
+      scopeFilter.title = {
+        $regex: search.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"),
+        $options: "i",
+      };
+    }
+
+    const classes = await ClassModel.find(scopeFilter)
+      .sort({ grade: 1, title: 1 })
+      .lean();
+
+    const classIds = classes.map((c) => c._id);
+    const subjectIds = Array.from(new Set(classes.map((c) => c.subjectId.toString()))).map(toObjectId);
+    const [subjects, counts] = await Promise.all([
+      Subject.find({ _id: { $in: subjectIds } }).select("_id name code").lean(),
+      Enrollment.aggregate([
+        {
+          $match: {
+            classId: { $in: classIds },
+            status: "active",
+            ...(ctx.activeRole === "teacher" ? { teacherOwnerId: ctx.userObjectId } : {}),
+          },
+        },
+        { $group: { _id: "$classId", count: { $sum: 1 } } },
+      ]),
+    ]);
+
+    const subjectMap = new Map(subjects.map((s) => [s._id.toString(), s]));
+    const countMap = new Map(counts.map((c: { _id: { toString(): string }; count: number }) => [c._id.toString(), c.count]));
+
+    return jsonOk(
+      {
+        classes: classes.map((c) => ({
+          id: c._id.toString(),
+          slug: c.slug,
+          title: c.title,
+          subjectId: c.subjectId.toString(),
+          subjectName: subjectMap.get(c.subjectId.toString())?.name ?? "Subject",
+          grade: c.grade,
+          term: c.term,
+          room: c.room ?? "",
+          schedule: c.schedule,
+          rankingsEnabled: c.rankingsEnabled,
+          studentCount: countMap.get(c._id.toString()) ?? 0,
+          revision: c.revision,
+        })),
+      },
+      200,
+      requestId
+    );
+  } catch (err) {
+    return jsonError(err, requestId);
+  }
+}
+
+export async function POST(request: Request) {
+  const requestId = createRequestId();
+  try {
+    const ctx = await requireCenterScope();
+    if (!["teacher", "owner", "branch_admin"].includes(ctx.activeRole)) {
+      throw forbidden("You cannot create classes.");
+    }
+
+    await connectDB();
+    const input = await parseJsonBody(request, classInputSchema);
+
+    // Verify subject belongs to the exact same organization and center
+    const subject = await Subject.findOne({
+      _id: toObjectId(input.subjectId),
+      organizationId: ctx.organizationObjectId,
+      centerId: ctx.centerObjectId,
+      status: "active",
+    }).lean();
+    if (!subject) throw notFound("Subject not found in this center.");
+
+    // Derive teacherOwnerId strictly server-side for teachers
+    let teacherOwnerId = ctx.userObjectId;
+    if (["owner", "branch_admin"].includes(ctx.activeRole)) {
+      if (!input.teacherOwnerId) {
+        throw forbidden("Select a valid teacher for this class.");
+      }
+      const teacherAssignment = await CenterAssignment.findOne({
+        organizationId: ctx.organizationObjectId,
+        centerId: ctx.centerObjectId,
+        userId: toObjectId(input.teacherOwnerId),
+        role: "teacher",
+        status: "active",
+      }).lean();
+      if (!teacherAssignment) {
+        throw notFound("Selected teacher is not assigned to this center.");
+      }
+      teacherOwnerId = teacherAssignment.userId;
+    }
+
+    const created = await ClassModel.create({
+      organizationId: ctx.organizationObjectId,
+      centerId: ctx.centerObjectId,
+      subjectId: subject._id,
+      teacherOwnerId,
+      title: input.title,
+      slug: slugify(input.title, true),
+      grade: input.grade,
+      term: input.term,
+      room: input.room || "",
+      rankingsEnabled: input.rankingsEnabled,
+      schedule: input.schedule,
+      status: "active",
+      createdBy: ctx.userObjectId,
+      revision: 1,
+    });
+
+    await recordAudit({
+      actorUserId: ctx.userObjectId,
+      actorRole: ctx.activeRole,
+      organizationId: ctx.organizationObjectId,
+      centerId: ctx.centerObjectId,
+      action: "class.create",
+      resourceType: "class",
+      resourceId: created._id.toString(),
+      outcome: "success",
+      requestId,
+    });
+
+    return jsonOk(
+      {
+        id: created._id.toString(),
+        slug: created.slug,
+        title: created.title,
+      },
+      201,
+      requestId
+    );
+  } catch (err) {
+    return jsonError(err, requestId);
+  }
+}

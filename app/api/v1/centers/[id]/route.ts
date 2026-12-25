@@ -1,48 +1,98 @@
-import { defineRoute } from "@/core/http/defineRoute";
-import { CentersService } from "@/modules/centers/service";
-import { z } from "zod";
+import { connectDB, isValidObjectId, toObjectId } from "@/core/db";
+import { conflict, createRequestId, forbidden, notFound } from "@/core/errors";
+import { assertTrustedOrigin } from "@/core/csrf";
+import { jsonError, jsonOk, parseJsonBody } from "@/core/http";
+import { requireAuth } from "@/core/auth";
+import { createCenterSchema } from "@/core/schemas";
+import { recordAudit } from "@/core/audit";
+import { Center } from "@/modules/organizations/models";
 
-const updateCenterSchema = z.object({
-  name: z.string().min(2, "Name must be at least 2 characters"),
-  address: z.string().optional(),
-  phone: z.string().optional(),
-  timezone: z.string().default("Asia/Colombo"),
-});
+export async function PATCH(
+  request: Request,
+  context: { params: Promise<{ id: string }> }
+) {
+  const requestId = createRequestId();
+  try {
+    const ctx = await requireAuth();
+    if (ctx.activeRole !== "owner" || !ctx.organizationObjectId) {
+      throw forbidden("Only the organization owner can edit centers.");
+    }
+    const { id } = await context.params;
+    if (!isValidObjectId(id)) throw notFound();
 
-export const GET = defineRoute({
-  permission: "centers.view",
-  handler: async ({ params }) => {
-    const center = await CentersService.getCenter(params.id);
-    if (!center) throw new Error("Center not found");
-    return { data: center };
-  },
-});
+    await connectDB();
+    const center = await Center.findOne({
+      _id: toObjectId(id),
+      organizationId: ctx.organizationObjectId,
+    });
+    if (!center) throw notFound();
 
-export const PUT = defineRoute({
-  permission: "centers.update",
-  bodySchema: updateCenterSchema,
-  auditAction: "center.update",
-  auditResource: {
-    type: "Center",
-    getId: ({ params }) => params.id,
-  },
-  auditSummary: ({ body }) => `Updated center profile: ${body.name}`,
-  handler: async ({ params, body }) => {
-    const updated = await CentersService.updateCenter(params.id, body);
-    return { data: updated };
-  },
-});
+    const input = await parseJsonBody(request, createCenterSchema);
+    center.name = input.name;
+    center.timezone = input.timezone;
+    center.address = input.address || "";
+    center.phone = input.phone || "";
+    await center.save();
 
-export const DELETE = defineRoute({
-  permission: "centers.delete",
-  auditAction: "center.delete",
-  auditResource: {
-    type: "Center",
-    getId: ({ params }) => params.id,
-  },
-  auditSummary: ({ params }) => `Deleted education center: ${params.id}`,
-  handler: async ({ params }) => {
-    await CentersService.deleteCenter(params.id);
-    return { success: true };
-  },
-});
+    await recordAudit({
+      actorUserId: ctx.userObjectId,
+      actorRole: ctx.activeRole,
+      organizationId: ctx.organizationObjectId,
+      centerId: center._id,
+      action: "center.update",
+      resourceType: "center",
+      resourceId: center._id.toString(),
+      outcome: "success",
+      requestId,
+    });
+
+    return jsonOk({ updated: true }, 200, requestId);
+  } catch (err) {
+    return jsonError(err, requestId);
+  }
+}
+
+export async function DELETE(
+  request: Request,
+  context: { params: Promise<{ id: string }> }
+) {
+  const requestId = createRequestId();
+  try {
+    assertTrustedOrigin(request);
+    const ctx = await requireAuth();
+    if (ctx.activeRole !== "owner" || !ctx.organizationObjectId) {
+      throw forbidden("Only the organization owner can delete centers.");
+    }
+    const { id } = await context.params;
+    if (!isValidObjectId(id)) throw notFound();
+
+    await connectDB();
+    const center = await Center.findOne({
+      _id: toObjectId(id),
+      organizationId: ctx.organizationObjectId,
+    });
+    if (!center) throw notFound();
+    if (center.isMain) {
+      throw conflict("The main center cannot be deleted.");
+    }
+
+    center.status = "archived";
+    await center.save();
+
+    await recordAudit({
+      actorUserId: ctx.userObjectId,
+      actorRole: ctx.activeRole,
+      organizationId: ctx.organizationObjectId,
+      centerId: center._id,
+      action: "center.archive",
+      resourceType: "center",
+      resourceId: center._id.toString(),
+      outcome: "success",
+      requestId,
+    });
+
+    return jsonOk({ deleted: true }, 200, requestId);
+  } catch (err) {
+    return jsonError(err, requestId);
+  }
+}

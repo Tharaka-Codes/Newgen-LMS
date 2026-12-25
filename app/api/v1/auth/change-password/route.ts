@@ -1,71 +1,57 @@
-import { NextResponse } from "next/server";
-import { defineRoute } from "@/core/http/defineRoute";
-import { z } from "zod";
-import { User } from "@/modules/users/model";
-import { comparePassword, hashPassword, validatePasswordStrength } from "@/core/auth/password";
-import { revokeAllUserSessions } from "@/core/auth/session";
-import { connectDB } from "@/lib/db";
+import { connectDB } from "@/core/db";
+import { createRequestId, validationError } from "@/core/errors";
+import { jsonError, jsonOk, parseJsonBody } from "@/core/http";
+import { requireAuth } from "@/core/auth";
+import { hashPassword, verifyPassword } from "@/core/password";
+import { revokeOtherSessions } from "@/core/session";
+import { changePasswordInputSchema } from "@/core/schemas";
+import { recordAudit } from "@/core/audit";
+import { User } from "@/modules/users/models";
 
-const changePasswordSchema = z
-  .object({
-    currentPassword: z.string().min(1, "Current password is required"),
-    newPassword: z.string().min(10, "New password must be at least 10 characters long"),
-    confirmPassword: z.string().min(1, "Please confirm your new password"),
-  })
-  .refine((data) => data.newPassword === data.confirmPassword, {
-    message: "New passwords do not match",
-    path: ["confirmPassword"],
-  });
-
-export const POST = defineRoute({
-  requireAuth: true,
-  bodySchema: changePasswordSchema,
-  auditAction: "account.changePassword",
-  auditResource: { type: "User" },
-  auditSummary: ({ session }) => `${session?.name} changed their account password`,
-  handler: async ({ session, body }) => {
-    if (!session) {
-      return NextResponse.json({ error: { code: "UNAUTHORIZED", message: "Not signed in" } }, { status: 401 });
-    }
-
+export async function POST(request: Request) {
+  const requestId = createRequestId();
+  try {
+    const ctx = await requireAuth();
     await connectDB();
-    const user = await User.findById(session.sub).select("+passwordHash");
-    if (!user) {
-      return NextResponse.json({ error: { code: "NOT_FOUND", message: "User account not found" } }, { status: 404 });
+    const input = await parseJsonBody(request, changePasswordInputSchema);
+
+    const user = await User.findById(ctx.userObjectId).select("+passwordHash");
+    if (!user) throw validationError({ currentPassword: "Account not found." });
+
+    const matches = await verifyPassword(input.currentPassword, user.passwordHash);
+    if (!matches) {
+      throw validationError({ currentPassword: "Current password is incorrect." });
     }
 
-    // Verify current password
-    const valid = await comparePassword(body.currentPassword, user.passwordHash);
-    if (!valid) {
-      return NextResponse.json(
-        { error: { code: "INVALID_CURRENT_PASSWORD", message: "Your current password was entered incorrectly" } },
-        { status: 400 }
-      );
-    }
-
-    // Check strength
-    const strength = validatePasswordStrength(body.newPassword, user.username);
-    if (!strength.valid) {
-      return NextResponse.json(
-        { error: { code: "WEAK_PASSWORD", message: strength.message || "Password is too weak" } },
-        { status: 400 }
-      );
-    }
-
-    // Hash and update
-    const newHash = await hashPassword(body.newPassword);
+    const nextHash = await hashPassword(input.newPassword);
     await User.updateOne(
       { _id: user._id },
       {
-        passwordHash: newHash,
-        mustChangePassword: false,
-        $inc: { permissionsVersion: 1 },
+        $set: {
+          passwordHash: nextHash,
+          mustChangePassword: false,
+          passwordChangedAt: new Date(),
+        },
+        $inc: { authVersion: 1 },
       }
     );
 
-    // Revoke other sessions
-    await revokeAllUserSessions(user._id.toString(), session.jti);
+    const revokedCount = await revokeOtherSessions(ctx.sessionId, ctx.userId);
+    await recordAudit({
+      actorUserId: ctx.userObjectId,
+      actorRole: ctx.activeRole,
+      organizationId: ctx.organizationObjectId,
+      centerId: ctx.centerObjectId,
+      action: "auth.change_password",
+      resourceType: "user",
+      resourceId: ctx.userId,
+      outcome: "success",
+      requestId,
+      metadata: { revokedOtherSessions: revokedCount },
+    });
 
-    return { data: { success: true, message: "Password updated successfully" } };
-  },
-});
+    return jsonOk({ changed: true, revokedOtherSessions: revokedCount }, 200, requestId);
+  } catch (err) {
+    return jsonError(err, requestId);
+  }
+}

@@ -1,275 +1,154 @@
 @import "tailwindcss";
 @import "tw-animate-css";
-
-@custom-variant dark (&:where(.dark, .dark *));
+@import "shadcn/tailwind.css";
 
 @theme inline {
-  --color-success: var(--success);
-  --color-success-surface: var(--success-surface);
-  --color-warm: var(--warm);
-  --color-warm-surface: var(--warm-surface);
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-poppins), sans-serif;
-
-  --color-sidebar-ring: var(--sidebar-ring);
-  --color-sidebar-border: var(--sidebar-border);
-  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
-  --color-sidebar-accent: var(--sidebar-accent);
-  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
-  --color-sidebar-primary: var(--sidebar-primary);
-  --color-sidebar-foreground: var(--sidebar-foreground);
-  --color-sidebar: var(--sidebar);
-
-  --color-chart-5: var(--chart-5);
-  --color-chart-4: var(--chart-4);
-  --color-chart-3: var(--chart-3);
-  --color-chart-2: var(--chart-2);
-  --color-chart-1: var(--chart-1);
-
-  --color-ring: var(--ring);
-  --color-input: var(--input);
-  --color-border: var(--border);
-  --color-destructive-foreground: var(--destructive-foreground);
-  --color-destructive: var(--destructive);
-  --color-accent-foreground: var(--accent-foreground);
-  --color-accent: var(--accent);
-  --color-muted-foreground: var(--muted-foreground);
-  --color-muted: var(--muted);
-  --color-secondary-foreground: var(--secondary-foreground);
-  --color-secondary: var(--secondary);
-  --color-primary-foreground: var(--primary-foreground);
-  --color-primary: var(--primary);
-  --color-popover-foreground: var(--popover-foreground);
-  --color-popover: var(--popover);
-  --color-card-foreground: var(--card-foreground);
   --color-card: var(--card);
-
-  --radius-sm: calc(var(--radius) * 0.5);
-  --radius-md: calc(var(--radius) * 0.75);
-  --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) * 1.25);
-  --radius-2xl: calc(var(--radius) * 1.5);
-  --radius-3xl: 1.5rem;
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-hover: var(--primary-hover);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary-soft: var(--primary-soft);
+  --color-edit: var(--edit);
+  --color-edit-hover: var(--edit-hover);
+  --color-edit-foreground: var(--edit-foreground);
+  --color-edit-soft: var(--edit-soft);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-hover: var(--destructive-hover);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-destructive-soft: var(--destructive-soft);
+  --color-warning: var(--warning);
+  --color-warning-soft: var(--warning-soft);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --font-sans: var(--font-plus-jakarta), "Plus Jakarta Sans", system-ui, -apple-system, "Noto Sans Sinhala", "Noto Sans Tamil", sans-serif;
+  --font-heading: var(--font-plus-jakarta), "Plus Jakarta Sans", system-ui, -apple-system, "Noto Sans Sinhala", "Noto Sans Tamil", sans-serif;
+  --radius-sm: 0.5rem;
+  --radius-md: 0.75rem;
+  --radius-lg: 1rem;
+  --radius-xl: 1.25rem;
+  --radius-2xl: 1.5rem;
   --radius-full: 9999px;
 }
 
 :root {
-  color-scheme: light;
-  --background: #ffffff;
-  --foreground: #182840;
-  --card: #f7faff;
-  --card-foreground: var(--foreground);
-  --popover: var(--background);
-  --popover-foreground: var(--foreground);
-  --primary: #2454b5;
+  /* Light warm near-white canvas and crisp surfaces */
+  --background: #f8f9f5;
+  --foreground: #14211a;
+  --card: #ffffff;
+  --card-foreground: #14211a;
+  --popover: #ffffff;
+  --popover-foreground: #14211a;
+
+  /* Primary green (accessible contrast with white text) */
+  --primary: #15803d;
+  --primary-hover: #166534;
   --primary-foreground: #ffffff;
-  --secondary: #eaf2ff;
-  --secondary-foreground: #234987;
-  --muted: #f0f5fc;
-  --muted-foreground: #52637b;
-  --accent: #e1edff;
-  --accent-foreground: var(--secondary-foreground);
-  --destructive: #ad3148;
+  --primary-soft: #e9f5ee;
+
+  /* Edit / Update blue */
+  --edit: #2563eb;
+  --edit-hover: #1d4ed8;
+  --edit-foreground: #ffffff;
+  --edit-soft: #eaf1fe;
+
+  /* Neutral / Sage subtle accents */
+  --secondary: #eff3ec;
+  --secondary-foreground: #1d2d23;
+  --muted: #f1f4ee;
+  --muted-foreground: #4c5d52;
+  --accent: #e9f3ea;
+  --accent-foreground: #14532d;
+
+  /* Destructive red */
+  --destructive: #dc2626;
+  --destructive-hover: #b91c1c;
   --destructive-foreground: #ffffff;
-  --border: #dce6f2;
-  --input: #bccde1;
-  --ring: #3866c0;
-  --chart-1: #2454b5;
-  --chart-2: #18816e;
-  --chart-3: #7955b5;
-  --chart-4: #b16b32;
-  --chart-5: #317d9a;
-  --success: #226953;
-  --success-surface: #e8f7f0;
-  --warm: #825326;
-  --warm-surface: #fff3e5;
+  --destructive-soft: #fef2f2;
+
+  /* Warning / Pending amber */
+  --warning: #b45309;
+  --warning-soft: #fef7e6;
+
+  /* Borders & Focus */
+  --border: #dce3d9;
+  --input: #cfd8cb;
+  --ring: #15803d;
+
+  /* Sidebar */
+  --sidebar: #ffffff;
+  --sidebar-foreground: #14211a;
+  --sidebar-primary: #15803d;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #e9f5ee;
+  --sidebar-accent-foreground: #14532d;
+  --sidebar-border: #dce3d9;
+  --sidebar-ring: #15803d;
+
+  /* Charts */
+  --chart-1: #16a34a;
+  --chart-2: #2563eb;
+  --chart-3: #d97706;
+  --chart-4: #0d9488;
+  --chart-5: #4c5d52;
+
   --radius: 1rem;
-
-  --sidebar: var(--background);
-  --sidebar-foreground: var(--foreground);
-  --sidebar-primary: var(--primary);
-  --sidebar-primary-foreground: var(--primary-foreground);
-  --sidebar-accent: var(--secondary);
-  --sidebar-accent-foreground: var(--secondary-foreground);
-  --sidebar-border: var(--border);
-  --sidebar-ring: var(--ring);
-
-  --card-theme-bg: var(--card);
-  --card-theme-border: var(--border);
-  --card-theme-hover-border: var(--input);
-  --card-theme-fg: var(--foreground);
-  --card-theme-sub: var(--muted-foreground);
-  --card-theme-header: var(--secondary);
-  --card-theme-accent: var(--primary);
-  --card-theme-tag-bg: var(--secondary);
-  --card-theme-tag-fg: var(--secondary-foreground);
-  --card-theme-swatch: var(--primary);
-
-  --admin-canvas: var(--background);
-  --admin-surface: var(--card);
-  --admin-border: var(--border);
-}
-
-/* Teacher card preferences use the shared light surfaces with a selected tint. */
-[data-card-theme]:not([data-card-theme="default"]) {
-  --card-theme-bg: color-mix(in srgb, var(--card-theme-accent) 4%, var(--background));
-  --card-theme-border: color-mix(in srgb, var(--card-theme-accent) 19%, var(--background));
-  --card-theme-hover-border: color-mix(in srgb, var(--card-theme-accent) 45%, var(--background));
-  --card-theme-header: color-mix(in srgb, var(--card-theme-accent) 10%, var(--background));
-  --card-theme-tag-bg: var(--card-theme-header);
-  --card-theme-tag-fg: var(--card-theme-accent);
-  --card-theme-swatch: var(--card-theme-accent);
-}
-
-[data-card-theme="sage"] {
-  --card-theme-accent: #427354;
-}
-
-[data-card-theme="lavender"] {
-  --card-theme-accent: #7352a5;
-}
-
-[data-card-theme="amber"] {
-  --card-theme-accent: #885520;
-}
-
-[data-card-theme="rose"] {
-  --card-theme-accent: #9e3e64;
-}
-
-[data-card-theme="sky"] {
-  --card-theme-accent: #247092;
-}
-
-[data-card-theme="pearl"] {
-  --card-theme-accent: #57647a;
-}
-
-[data-card-theme="mint"] {
-  --card-theme-accent: #267254;
-}
-
-[data-card-theme="violet"] {
-  --card-theme-accent: #6441ab;
-}
-
-[data-card-theme="peach"] {
-  --card-theme-accent: #a35438;
-}
-
-[data-card-theme="coral"] {
-  --card-theme-accent: #aa4457;
-}
-
-[data-card-theme="teal"] {
-  --card-theme-accent: #277179;
-}
-
-[data-card-theme="indigo"] {
-  --card-theme-accent: #4d52a8;
-}
-
-html:has([data-student-portal], [data-workspace-portal]) {
-  scroll-padding-top: 5rem;
-}
-
-@media (width < 64rem) {
-  html:has([data-student-portal], [data-workspace-portal]) {
-    scroll-padding-bottom: calc(5.5rem + env(safe-area-inset-bottom));
-  }
-}
-
-body:has([data-student-portal], [data-workspace-portal]) [data-seasonal-default] {
-  display: none;
 }
 
 @layer base {
   * {
-    border-color: var(--border);
+    @apply border-border outline-ring/50;
+  }
+
+  html {
+    @apply font-sans;
+    font-size: 16px;
+    background-color: var(--background);
+    color: var(--foreground);
   }
 
   body {
-    background-color: var(--background);
-    color: var(--foreground);
-    font-family: var(--font-poppins), sans-serif;
-    font-feature-settings: "tnum";
-    font-variant-numeric: tabular-nums;
-    -webkit-font-smoothing: antialiased;
-    -moz-osx-font-smoothing: grayscale;
+    @apply bg-background text-foreground antialiased;
+    font-size: 1.125rem;
+    line-height: 1.5;
+    overflow-x: hidden;
   }
 
-  button,
-  input,
-  textarea,
-  select {
-    font: inherit;
+  h1, h2, h3, h4 {
+    line-height: 1.2;
+    letter-spacing: -0.015em;
   }
 
-  ::selection {
-    background-color: var(--primary);
-    color: var(--primary-foreground);
+  button:not(:disabled),
+  [role="button"]:not(:disabled) {
+    cursor: pointer;
   }
 }
 
-@layer utilities {
-  .card-themed {
-    background-color: var(--card-theme-bg);
-    border-color: var(--card-theme-border);
-    color: var(--card-theme-fg);
-    transition: background-color 0.25s ease, border-color 0.25s ease, color 0.25s ease;
-  }
-
-  .card-themed:hover {
-    border-color: var(--card-theme-hover-border);
-  }
-
-  .card-themed-header {
-    background-color: var(--card-theme-header);
-    color: var(--card-theme-fg);
-  }
-
-  .card-themed-sub {
-    color: var(--card-theme-sub);
-  }
-
-  .card-themed-tag {
-    background-color: var(--card-theme-tag-bg);
-    color: var(--card-theme-tag-fg);
-  }
-}
-
-/* =========================================
-   PRINT STYLESHEET
-   Student Analysis Report
-========================================= */
-
-@media print {
-
-  aside,
-  header,
-  nav,
-  .no-print,
-  button:not(.print-include) {
-    display: none !important;
-  }
-
-  body,
-  main {
-    background: var(--background) !important;
-    color: var(--foreground) !important;
-    padding: 0 !important;
-    margin: 0 !important;
-  }
-
-  .print-page {
-    width: 100% !important;
-    margin: 0 !important;
-    padding: 1.5rem !important;
-  }
-
-  .print-page * {
-    box-shadow: none !important;
-    border-color: var(--border) !important;
-  }
+.illustration-blend {
+  mix-blend-mode: multiply;
 }

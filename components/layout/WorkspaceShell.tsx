@@ -1,150 +1,406 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
-import Image from "next/image";
+import * as React from "react";
 import Link from "next/link";
-import { Menu } from "@base-ui/react/menu";
-import { BookOpen, Building2, Check, ChevronDown, LogOut, UserRound } from "lucide-react";
+import { usePathname, useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { useAuth } from "@/hooks/useAuth";
+import { useQueryClient } from "@tanstack/react-query";
 import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
+  BarChart3,
+  Bell,
+  BookOpen,
+  Building2,
+  CalendarDays,
+  CheckSquare,
+  ClipboardList,
+  FileSpreadsheet,
+  GraduationCap,
+  Home,
+  LayoutGrid,
+  LogOut,
+  Menu,
+  ShieldCheck,
+  Tag,
+  User,
+  Users,
+} from "lucide-react";
+import { APP_NAME, APP_VERSION } from "@/core/version";
+import type { ActiveRole, AuthorizedCenterOption } from "@/core/auth";
+import { cn } from "@/lib/utils";
+import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { ActionButton } from "@/components/shared/ActionButton";
+import { ConfirmAction } from "@/components/shared/FormSheet";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 
-function WorkspaceBrand() {
-  return (
-    <Link href="/dashboard" aria-label="Danuma LMS" className="inline-flex min-h-11 shrink-0 items-center gap-2 font-bold tracking-tight text-foreground">
-      <BookOpen aria-hidden="true" className="size-6 shrink-0 text-primary" />
-      <span className="hidden sm:inline">Danuma LMS</span>
-    </Link>
-  );
+export interface ShellUser {
+  userId: string;
+  login: string;
+  displayName: string;
+  activeRole: ActiveRole;
+  organizationId: string | null;
+  organizationName: string | null;
+  centerId: string | null;
+  centerName: string | null;
+  availableCenters: AuthorizedCenterOption[];
 }
 
-const menuItem = "flex min-h-11 w-full cursor-pointer items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium outline-none data-highlighted:bg-secondary";
+interface NavItem {
+  label: string;
+  href: string;
+  icon: React.ComponentType<{ className?: string }>;
+  mobilePrimary?: boolean;
+}
 
-export function WorkspaceShell({ children, sidebar, dock }: { children: ReactNode; sidebar: ReactNode; dock: ReactNode }) {
-  const { user, switchCenter, isSwitchingCenter } = useAuth();
-  const [confirmSignOut, setConfirmSignOut] = useState(false);
-  const [signingOut, setSigningOut] = useState(false);
-  const name = user?.name || "My account";
-  const initials = name.trim().split(/\s+/).slice(0, 2).map((word) => word[0]).join("").toUpperCase();
-  const centers = user?.assignedCenters ?? [];
-  const centerName = user?.centerName || "Danuma LMS";
-  const shortCenterName = centerName.split(" - ").at(-1) || centerName;
+function getNavItems(role: ActiveRole): NavItem[] {
+  if (role === "super_admin") {
+    return [
+      { label: "Home", href: "/dashboard", icon: Home, mobilePrimary: true },
+      { label: "Centers", href: "/organizations", icon: Building2, mobilePrimary: true },
+      { label: "Audit trail", href: "/audit-trail", icon: ShieldCheck, mobilePrimary: true },
+      { label: "Announcements", href: "/announcements", icon: Bell },
+      { label: "Releases", href: "/releases", icon: Tag },
+      { label: "Profile", href: "/profile", icon: User },
+    ];
+  }
+  if (role === "owner" || role === "branch_admin") {
+    return [
+      { label: "Home", href: "/dashboard", icon: Home, mobilePrimary: true },
+      { label: "Centers", href: "/centers", icon: Building2, mobilePrimary: true },
+      { label: "People", href: "/staff", icon: Users, mobilePrimary: true },
+      { label: "Subjects", href: "/subjects", icon: BookOpen },
+      { label: "Classes", href: "/classes", icon: LayoutGrid },
+      { label: "Students", href: "/students", icon: GraduationCap },
+      { label: "Announcements", href: "/announcements", icon: Bell },
+      { label: "Audit trail", href: "/audit-trail", icon: ShieldCheck },
+      { label: "Profile", href: "/profile", icon: User },
+    ];
+  }
+  if (role === "teacher") {
+    return [
+      { label: "Today", href: "/dashboard", icon: Home, mobilePrimary: true },
+      { label: "Classes", href: "/classes", icon: LayoutGrid, mobilePrimary: true },
+      { label: "Tests", href: "/exams", icon: ClipboardList, mobilePrimary: true },
+      { label: "Attendance", href: "/attendance", icon: CheckSquare },
+      { label: "Marks", href: "/evaluate-marks", icon: FileSpreadsheet },
+      { label: "Subjects", href: "/subjects", icon: BookOpen },
+      { label: "Students", href: "/students", icon: GraduationCap },
+      { label: "Calendar", href: "/calendar", icon: CalendarDays },
+      { label: "Notices", href: "/announcements", icon: Bell },
+      { label: "Profile", href: "/profile", icon: User },
+    ];
+  }
+  if (role === "staff") {
+    return [
+      { label: "Home", href: "/dashboard", icon: Home, mobilePrimary: true },
+      { label: "Classes", href: "/classes", icon: LayoutGrid, mobilePrimary: true },
+      { label: "Attendance", href: "/attendance", icon: CheckSquare, mobilePrimary: true },
+      { label: "Marks", href: "/evaluate-marks", icon: FileSpreadsheet },
+      { label: "Profile", href: "/profile", icon: User },
+    ];
+  }
+  // student
+  return [
+    { label: "Home", href: "/dashboard", icon: Home, mobilePrimary: true },
+    { label: "Classes", href: "/classes", icon: LayoutGrid, mobilePrimary: true },
+    { label: "Marks", href: "/marks", icon: BarChart3, mobilePrimary: true },
+    { label: "Progress", href: "/analysis", icon: ClipboardList },
+    { label: "Notices", href: "/announcements", icon: Bell },
+    { label: "Profile", href: "/profile", icon: User },
+  ];
+}
 
-  async function signOut() {
-    setSigningOut(true);
+export function WorkspaceShell({
+  user,
+  children,
+}: {
+  user: ShellUser;
+  children: React.ReactNode;
+}) {
+  const pathname = usePathname();
+  const router = useRouter();
+  const queryClient = useQueryClient();
+  const [moreOpen, setMoreOpen] = React.useState(false);
+  const [switching, setSwitching] = React.useState(false);
+  const [confirmSignOutOpen, setConfirmSignOutOpen] = React.useState(false);
+  const [signingOut, setSigningOut] = React.useState(false);
+
+  const navItems = React.useMemo(() => getNavItems(user.activeRole), [user.activeRole]);
+  const mobilePrimary = navItems.filter((i) => i.mobilePrimary).slice(0, 3);
+  const roleLabel: Record<ActiveRole, string> = {
+    super_admin: "Super Admin",
+    owner: "Center Owner",
+    branch_admin: "Branch Admin",
+    teacher: "Teacher",
+    staff: "Staff",
+    student: "Student",
+  };
+
+  async function handleSwitchCenter(centerId: string) {
+    const target = user.availableCenters.find((c) => c.centerId === centerId);
+    if (!target || target.centerId === user.centerId) return;
+    setSwitching(true);
     try {
-      const response = await fetch("/api/v1/auth/logout", { method: "POST" });
-      if (!response.ok) throw new Error();
-      try {
-        localStorage.removeItem("newgen_last_active");
-        localStorage.setItem("newgen_logout_event", String(Date.now()));
-      } catch {
-        // Browser storage is optional.
+      await queryClient.cancelQueries();
+      const res = await fetch("/api/v1/auth/switch-context", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          organizationId: target.organizationId,
+          centerId: target.centerId,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        toast.error(data?.error?.message || "Could not switch center.");
+        return;
       }
-      window.location.replace("/login");
+      queryClient.clear();
+      toast.success(`Switched to ${target.centerName}`);
+      router.refresh();
     } catch {
-      toast.error("Couldn’t sign out. Try again.");
+      toast.error("Network error while switching center.");
+    } finally {
+      setSwitching(false);
+    }
+  }
+
+  async function handleSignOut() {
+    setSigningOut(true);
+    toast.info("Signing you out...");
+    try {
+      await fetch("/api/v1/auth/logout", { method: "POST" });
+      queryClient.clear();
+      setConfirmSignOutOpen(false);
+      setMoreOpen(false);
+      router.push("/login");
+      router.refresh();
+    } catch {
+      toast.error("Could not sign out. Try again.");
+    } finally {
       setSigningOut(false);
     }
   }
 
   return (
-    <div data-workspace-portal className="min-h-dvh bg-background text-foreground lg:grid lg:grid-cols-[14rem_minmax(0,1fr)] xl:grid-cols-[16rem_minmax(0,1fr)]">
-      <a href="#workspace-content" className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-xl focus:bg-primary focus:px-4 focus:py-3 focus:text-primary-foreground">Skip to content</a>
-      <aside className="sticky top-0 hidden h-dvh flex-col gap-9 self-start overflow-y-auto border-r bg-card px-5 py-7 lg:flex">
-        <WorkspaceBrand />
-        {sidebar}
+    <div className="min-h-dvh bg-background flex">
+      {/* Desktop grouped sidebar */}
+      <aside className="hidden lg:flex lg:w-68 lg:flex-col lg:fixed lg:inset-y-0 border-r border-border bg-sidebar">
+        <div className="flex h-16 items-center justify-between border-b border-border px-5">
+          <Link href="/dashboard" className="text-[1.25rem] font-bold text-primary tracking-tight">
+            {APP_NAME}
+          </Link>
+        </div>
+
+        {user.availableCenters.length > 1 && (
+          <div className="border-b border-border p-4">
+            <label className="mb-1.5 block text-sm font-medium text-muted-foreground">
+              Active center
+            </label>
+            <Select
+              value={user.centerId ?? ""}
+              onValueChange={handleSwitchCenter}
+              disabled={switching}
+            >
+              <SelectTrigger className="h-12 w-full rounded-2xl border-input bg-card px-3 text-base">
+                <SelectValue placeholder="Choose center" />
+              </SelectTrigger>
+              <SelectContent>
+                {user.availableCenters.map((c) => (
+                  <SelectItem key={`${c.centerId}:${c.role}`} value={c.centerId} className="text-base">
+                    {c.centerName}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+        )}
+
+        <nav className="flex-1 overflow-y-auto p-3 space-y-1" aria-label="Main navigation">
+          {navItems.map((item) => {
+            const Icon = item.icon;
+            const active =
+              pathname === item.href ||
+              (item.href !== "/dashboard" && pathname.startsWith(`${item.href}/`));
+            return (
+              <Link
+                key={item.href}
+                href={item.href}
+                className={cn(
+                  "flex min-h-12 items-center gap-3 rounded-full px-4 text-[1.0625rem] font-medium transition-colors",
+                  active
+                    ? "bg-sidebar-accent text-sidebar-accent-foreground font-semibold"
+                    : "text-sidebar-foreground hover:bg-secondary"
+                )}
+              >
+                <Icon className="size-6 shrink-0" aria-hidden="true" />
+                <span className="truncate">{item.label}</span>
+              </Link>
+            );
+          })}
+        </nav>
+
+        <div className="border-t border-border p-4 space-y-3">
+          <div className="min-w-0">
+            <p className="truncate text-base font-semibold text-foreground">{user.displayName}</p>
+            <p className="truncate text-sm text-muted-foreground">
+              {roleLabel[user.activeRole]}
+              {user.centerName && user.activeRole !== "super_admin" ? ` • ${user.centerName}` : ""}
+            </p>
+          </div>
+          <ActionButton
+            intent="destructive"
+            fullWidth
+            loading={signingOut}
+            onClick={() => setConfirmSignOutOpen(true)}
+          >
+            <LogOut className="size-5" aria-hidden="true" />
+            Sign out
+          </ActionButton>
+        </div>
       </aside>
 
-      <div className="min-w-0">
-        <header className="sticky top-0 z-20 border-b bg-background">
-          <div className="mx-auto flex min-h-16 max-w-7xl items-center gap-2 px-4 sm:gap-4 sm:px-7 lg:min-h-19 lg:px-10">
-            <div className="lg:hidden"><WorkspaceBrand /></div>
-            <div className="min-w-0 flex-1">
-              {centers.length > 1 ? (
-                <Menu.Root modal={false}>
-                  <Menu.Trigger disabled={isSwitchingCenter} aria-label={`Switch center. Current center: ${centerName}`} className="inline-flex min-h-11 max-w-full items-center gap-2 rounded-xl border bg-card px-2.5 text-sm font-semibold hover:bg-secondary sm:px-3">
-                    <Building2 aria-hidden="true" className="hidden size-4 shrink-0 text-primary sm:block" />
-                    <span className="truncate sm:hidden">{shortCenterName}</span>
-                    <span className="hidden truncate sm:block">{centerName}</span>
-                    <ChevronDown aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
-                  </Menu.Trigger>
-                  <Menu.Portal>
-                    <Menu.Positioner sideOffset={8} align="start" className="z-40">
-                      <Menu.Popup className="max-h-[60dvh] w-64 max-w-[calc(100vw-2rem)] overflow-y-auto rounded-2xl border bg-popover p-1.5 shadow-lg">
-                        {centers.map((center) => (
-                          <Menu.Item key={center.id} className={menuItem} disabled={center.id === user?.centerId} onClick={() => void switchCenter(center.id, center.name)}>
-                            <span className="min-w-0 flex-1 break-words">{center.name}</span>
-                            {center.id === user?.centerId && <Check aria-label="Current center" className="size-4 shrink-0 text-primary" />}
-                          </Menu.Item>
-                        ))}
-                      </Menu.Popup>
-                    </Menu.Positioner>
-                  </Menu.Portal>
-                </Menu.Root>
-              ) : (
-                <p className="truncate text-sm font-semibold text-muted-foreground" title={centerName}>
-                  <span className="sm:hidden">{shortCenterName}</span><span className="hidden sm:inline">{centerName}</span>
-                </p>
-              )}
-            </div>
-            <Menu.Root modal={false}>
-              <Menu.Trigger aria-label="My account" className="flex min-h-11 shrink-0 items-center gap-2 rounded-full border bg-card py-1 pr-2 pl-1 hover:bg-secondary">
-                <span className="grid size-8 shrink-0 place-items-center overflow-hidden rounded-full bg-secondary text-xs font-bold text-primary">
-                  {user?.avatarUrl ? <Image src={user.avatarUrl} alt="" width={32} height={32} className="size-full object-cover" /> : initials}
-                </span>
-                <span className="hidden max-w-40 truncate text-sm font-semibold md:block">{name}</span>
-                <ChevronDown aria-hidden="true" className="size-4 text-muted-foreground" />
-              </Menu.Trigger>
-              <Menu.Portal>
-                <Menu.Positioner sideOffset={8} align="end" className="z-40">
-                  <Menu.Popup className="min-w-44 rounded-2xl border bg-popover p-1.5 shadow-lg">
-                    <Menu.LinkItem className={menuItem} render={<Link href="/settings" />}>
-                      <UserRound aria-hidden="true" className="size-4" /> My profile
-                    </Menu.LinkItem>
-                    <Menu.Item
-                      className={`${menuItem} text-destructive data-highlighted:bg-destructive/10`}
-                      disabled={signingOut}
-                      onClick={() => setConfirmSignOut(true)}
-                    >
-                      <LogOut aria-hidden="true" className="size-4" /> {signingOut ? "Signing out…" : "Sign out"}
-                    </Menu.Item>
-                  </Menu.Popup>
-                </Menu.Positioner>
-              </Menu.Portal>
-            </Menu.Root>
-          </div>
+      {/* Main area */}
+      <div className="flex flex-1 flex-col lg:pl-68 min-w-0">
+        {/* Compact mobile header */}
+        <header className="sticky top-0 z-30 flex h-16 items-center justify-between border-b border-border bg-card/95 px-4 backdrop-blur lg:hidden">
+          <Link href="/dashboard" className="text-[1.125rem] font-bold text-primary">
+            {APP_NAME}
+          </Link>
+          {user.availableCenters.length > 1 ? (
+            <Select
+              value={user.centerId ?? ""}
+              onValueChange={handleSwitchCenter}
+              disabled={switching}
+            >
+              <SelectTrigger className="h-10 max-w-44 rounded-full border-input bg-background px-3 text-sm">
+                <SelectValue placeholder="Center" />
+              </SelectTrigger>
+              <SelectContent>
+                {user.availableCenters.map((c) => (
+                  <SelectItem key={`${c.centerId}:${c.role}`} value={c.centerId}>
+                    {c.centerName}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          ) : (
+            <span className="truncate max-w-44 text-sm font-medium text-muted-foreground">
+              {user.centerName || roleLabel[user.activeRole]}
+            </span>
+          )}
         </header>
-        <main id="workspace-content" tabIndex={-1} className="mx-auto w-full max-w-7xl px-4 pt-6 pb-[calc(6rem+env(safe-area-inset-bottom))] sm:px-7 sm:pt-9 lg:px-10 lg:pb-12">
+
+        <main className="flex-1 w-full max-w-7xl mx-auto px-4 py-5 pb-28 sm:px-6 lg:px-8 lg:py-8 lg:pb-10">
           {children}
         </main>
+
+        {/* Desktop footer */}
+        <footer className="hidden lg:flex items-center justify-between border-t border-border px-8 py-4 text-sm text-muted-foreground">
+          <span>{APP_NAME}</span>
+          <span>Version {APP_VERSION}</span>
+        </footer>
       </div>
-      <div className="fixed inset-x-0 bottom-0 z-30 border-t bg-background px-3 pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))] lg:hidden">
-        {dock}
-      </div>
-      <AlertDialog open={confirmSignOut} onOpenChange={setConfirmSignOut}>
-        <AlertDialogContent>
-          <AlertDialogHeader><AlertDialogTitle>Sign out?</AlertDialogTitle></AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel disabled={signingOut}>Cancel</AlertDialogCancel>
-            <AlertDialogAction
-              onClick={signOut}
-              disabled={signingOut}
-              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+
+      {/* Mobile bottom navigation */}
+      <nav
+        aria-label="Mobile navigation"
+        className="fixed inset-x-0 bottom-0 z-40 flex items-center justify-around border-t border-border bg-card px-2 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] lg:hidden"
+      >
+        {mobilePrimary.map((item) => {
+          const Icon = item.icon;
+          const active =
+            pathname === item.href ||
+            (item.href !== "/dashboard" && pathname.startsWith(`${item.href}/`));
+          return (
+            <Link
+              key={item.href}
+              href={item.href}
+              className={cn(
+                "flex min-h-12 min-w-16 flex-col items-center justify-center gap-0.5 rounded-2xl px-3 py-1 text-sm font-medium",
+                active ? "bg-primary-soft text-primary font-semibold" : "text-muted-foreground"
+              )}
             >
-              {signingOut ? "Signing out…" : "Sign out"}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+              <Icon className="size-6" aria-hidden="true" />
+              <span>{item.label}</span>
+            </Link>
+          );
+        })}
+        <button
+          type="button"
+          onClick={() => setMoreOpen(true)}
+          className="flex min-h-12 min-w-16 flex-col items-center justify-center gap-0.5 rounded-2xl px-3 py-1 text-sm font-medium text-muted-foreground"
+          aria-label="More navigation options"
+        >
+          <Menu className="size-6" aria-hidden="true" />
+          <span>More</span>
+        </button>
+      </nav>
+
+      {/* Mobile More sheet */}
+      <Sheet open={moreOpen} onOpenChange={setMoreOpen}>
+        <SheetContent side="bottom" className="rounded-t-[24px] p-5 bg-card max-h-[85dvh] overflow-y-auto">
+          <SheetHeader className="text-left p-0 pb-4 border-b border-border">
+            <SheetTitle className="text-[1.25rem] font-bold">{user.displayName}</SheetTitle>
+            <p className="text-base text-muted-foreground">
+              {roleLabel[user.activeRole]}
+              {user.centerName && user.activeRole !== "super_admin" ? ` • ${user.centerName}` : ""}
+            </p>
+          </SheetHeader>
+          <div className="py-4 space-y-1">
+            {navItems.map((item) => {
+              const Icon = item.icon;
+              return (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  onClick={() => setMoreOpen(false)}
+                  className="flex min-h-12 items-center gap-3 rounded-full px-4 text-[1.0625rem] font-medium text-foreground hover:bg-secondary"
+                >
+                  <Icon className="size-6 shrink-0" aria-hidden="true" />
+                  <span>{item.label}</span>
+                </Link>
+              );
+            })}
+          </div>
+          <div className="pt-3 border-t border-border space-y-3">
+            <ActionButton
+              intent="destructive"
+              fullWidth
+              loading={signingOut}
+              onClick={() => setConfirmSignOutOpen(true)}
+            >
+              <LogOut className="size-5" aria-hidden="true" />
+              Sign out
+            </ActionButton>
+            <p className="text-center text-sm text-muted-foreground">
+              {APP_NAME} v{APP_VERSION}
+            </p>
+          </div>
+        </SheetContent>
+      </Sheet>
+
+      <ConfirmAction
+        open={confirmSignOutOpen}
+        onOpenChange={(v) => {
+          if (!signingOut) setConfirmSignOutOpen(v);
+        }}
+        title={signingOut ? "Signing you out..." : "Sign out?"}
+        description={
+          signingOut
+            ? "Please wait while we end your session safely."
+            : "Are you sure you want to sign out of this device?"
+        }
+        confirmLabel={signingOut ? "Signing you out..." : "Yes, sign out"}
+        intent="destructive"
+        loading={signingOut}
+        onConfirm={handleSignOut}
+      />
     </div>
   );
 }

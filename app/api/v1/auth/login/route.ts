@@ -1,134 +1,146 @@
-import { NextResponse } from "next/server";
-import { defineRoute } from "@/core/http/defineRoute";
-import { z } from "zod";
-import { User, IUser } from "@/modules/users/model";
-import { comparePassword } from "@/core/auth/password";
-import { createSession, COOKIE_NAME } from "@/core/auth/session";
-import { checkRateLimit } from "@/core/security/rate-limiter";
-import { connectDB } from "@/lib/db";
-import { env } from "@/core/config/env";
+import { connectDB } from "@/core/db";
+import { getEnv } from "@/core/env";
+import { createRequestId, forbidden, unauthorized } from "@/core/errors";
+import { jsonError, jsonOk, parseJsonBody } from "@/core/http";
+import { getClientIp } from "@/core/csrf";
+import { enforceRateLimit } from "@/core/rate-limit";
+import { normalizeLogin, verifyPassword } from "@/core/password";
+import { attachSessionCookie, createSession } from "@/core/session";
+import { getAvailableCenters } from "@/core/auth";
+import { recordAudit } from "@/core/audit";
+import { loginInputSchema } from "@/core/schemas";
+import { User } from "@/modules/users/models";
 
-const loginSchema = z.object({
-  identifier: z.string().min(1, "Username or email is required").trim(),
-  password: z.string().min(1, "Password is required"),
-});
-
-export const POST = defineRoute({
-  requireAuth: false,
-  bodySchema: loginSchema,
-  handler: async ({ req, body, requestId }) => {
+export async function POST(request: Request) {
+  const requestId = createRequestId();
+  try {
     await connectDB();
+    const env = getEnv();
+    const ip = getClientIp(request);
 
-    const ip = req.headers.get("x-forwarded-for")?.split(",")[0].trim() || "unknown";
-    const userAgent = req.headers.get("user-agent") || "unknown";
-    const cleanId = body.identifier.toLowerCase();
-
-    // 1. IP + username rate limit (5 attempts per 15 mins)
-    const rateCheck = await checkRateLimit({
-      key: `login:${ip}:${cleanId}`,
-      limit: env.LOGIN_MAX_ATTEMPTS,
-      windowSeconds: env.LOGIN_LOCK_MINUTES * 60,
+    await enforceRateLimit({
+      bucket: "login_ip",
+      identifier: ip,
+      limit: 30,
+      windowSeconds: 60,
     });
 
-    if (!rateCheck.success) {
-      return NextResponse.json(
-        {
-          error: {
-            code: "ACCOUNT_LOCKED",
-            message: `Too many failed login attempts. Please wait ${env.LOGIN_LOCK_MINUTES} minutes and try again.`,
-          },
-        },
-        { status: 429 }
-      );
-    }
+    const input = await parseJsonBody(request, loginInputSchema);
+    const login = normalizeLogin(input.login);
 
-    // 2. Find user by username or email
-    const user = await User.findOne({
-      $or: [{ username: cleanId }, { email: cleanId }],
-      deletedAt: null,
-    }).select("+passwordHash");
+    await enforceRateLimit({
+      bucket: "login_acct",
+      identifier: login,
+      limit: 15,
+      windowSeconds: 60,
+    });
 
+    const user = await User.findOne({ login }).select("+passwordHash");
     if (!user) {
-      return NextResponse.json(
-        { error: { code: "INVALID_CREDENTIALS", message: "Wrong username or password" } },
-        { status: 401 }
-      );
+      await recordAudit({
+        action: "auth.login",
+        resourceType: "user",
+        outcome: "denied",
+        requestId,
+        metadata: { reason: "unknown_user" },
+      });
+      throw unauthorized("Invalid login or password.");
     }
 
-    // 3. Check account status & lockUntil
-    if (user.status === "disabled") {
-      return NextResponse.json(
-        { error: { code: "ACCOUNT_DISABLED", message: "Your account is disabled. Please contact your administrator." } },
-        { status: 403 }
-      );
+    if (user.status === "blocked") {
+      await recordAudit({
+        actorUserId: user._id,
+        action: "auth.login",
+        resourceType: "user",
+        resourceId: user._id.toString(),
+        outcome: "denied",
+        requestId,
+        metadata: { reason: "blocked" },
+      });
+      throw forbidden("This account has been blocked. Contact your administrator.");
     }
 
-    const now = new Date();
-    if (user.lockUntil && user.lockUntil.getTime() > now.getTime()) {
-      const minutesLeft = Math.ceil((user.lockUntil.getTime() - now.getTime()) / (60 * 1000));
-      return NextResponse.json(
-        {
-          error: {
-            code: "ACCOUNT_LOCKED",
-            message: `Account temporarily locked due to failed attempts. Try again in ${minutesLeft} minutes.`,
-          },
-        },
-        { status: 429 }
-      );
+    if (user.lockedUntil && user.lockedUntil > new Date()) {
+      await recordAudit({
+        actorUserId: user._id,
+        action: "auth.login",
+        resourceType: "user",
+        resourceId: user._id.toString(),
+        outcome: "denied",
+        requestId,
+        metadata: { reason: "locked" },
+      });
+      throw forbidden("Too many failed attempts. Please try again later.");
     }
 
-    // 4. Verify password
-    const passwordValid = await comparePassword(body.password, user.passwordHash);
-
-    if (!passwordValid) {
-      const nextFailCount = (user.failedLoginCount || 0) + 1;
-      const updateData: Partial<IUser> = { failedLoginCount: nextFailCount };
-
-      if (nextFailCount >= env.LOGIN_MAX_ATTEMPTS) {
-        updateData.lockUntil = new Date(now.getTime() + env.LOGIN_LOCK_MINUTES * 60 * 1000);
+    const ok = await verifyPassword(input.password, user.passwordHash);
+    if (!ok) {
+      const nextAttempts = (user.failedLoginAttempts || 0) + 1;
+      const update: Record<string, unknown> = { failedLoginAttempts: nextAttempts };
+      if (nextAttempts >= env.LOGIN_MAX_ATTEMPTS) {
+        update.lockedUntil = new Date(Date.now() + env.LOGIN_LOCK_MINUTES * 60_000);
+        update.failedLoginAttempts = 0;
       }
-
-      await User.updateOne({ _id: user._id }, updateData);
-
-      return NextResponse.json(
-        { error: { code: "INVALID_CREDENTIALS", message: "Wrong username or password" } },
-        { status: 401 }
-      );
+      await User.updateOne({ _id: user._id }, { $set: update });
+      await recordAudit({
+        actorUserId: user._id,
+        action: "auth.login",
+        resourceType: "user",
+        resourceId: user._id.toString(),
+        outcome: "denied",
+        requestId,
+        metadata: { reason: "bad_password" },
+      });
+      throw unauthorized("Invalid login or password.");
     }
 
-    // 5. Successful Login: reset counters
     await User.updateOne(
       { _id: user._id },
-      { failedLoginCount: 0, lockUntil: null, lastLoginAt: now }
+      {
+        $set: {
+          failedLoginAttempts: 0,
+          lockedUntil: null,
+          lastLoginAt: new Date(),
+        },
+      }
     );
 
-    // 6. Create session
-    const { token, maxAge } = await createSession(user, ip, userAgent);
+    const centers = user.platformRole === "super_admin" ? [] : await getAvailableCenters(user._id);
+    const defaultCenter = centers[0] ?? null;
 
-    const response = NextResponse.json({
-      data: {
+    const { rawToken } = await createSession({
+      userId: user._id.toString(),
+      activeOrganizationId: defaultCenter?.organizationId ?? null,
+      activeCenterId: defaultCenter?.centerId ?? null,
+      userAgent: request.headers.get("user-agent"),
+    });
+
+    await recordAudit({
+      actorUserId: user._id,
+      actorRole: user.platformRole === "super_admin" ? "super_admin" : defaultCenter?.role ?? "user",
+      action: "auth.login",
+      resourceType: "session",
+      outcome: "success",
+      requestId,
+    });
+
+    const response = jsonOk(
+      {
         user: {
           id: user._id.toString(),
-          name: user.name,
-          username: user.username,
-          role: user.role,
+          login: user.login,
+          displayName: user.displayName,
+          platformRole: user.platformRole,
           mustChangePassword: user.mustChangePassword,
         },
-        requestId,
+        redirectTo: user.mustChangePassword ? "/change-password" : "/dashboard",
       },
-    });
-
-    response.cookies.set({
-      name: COOKIE_NAME,
-      value: token,
-      httpOnly: true,
-      secure: process.env.NODE_ENV === "production",
-      sameSite: "lax",
-      maxAge,
-      expires: new Date(Date.now() + maxAge * 1000),
-      path: "/",
-    });
-
+      200,
+      requestId
+    );
+    attachSessionCookie(response, rawToken);
     return response;
-  },
-});
+  } catch (err) {
+    return jsonError(err, requestId);
+  }
+}

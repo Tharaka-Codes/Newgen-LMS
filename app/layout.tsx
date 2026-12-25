@@ -1,34 +1,33 @@
-import type { Metadata } from "next";
-import { Poppins } from "next/font/google";
+import type { Metadata, Viewport } from "next";
+import { Plus_Jakarta_Sans } from "next/font/google";
 import "./globals.css";
-import { cn } from "@/lib/utils";
 import { Providers } from "@/components/layout/Providers";
-import { ChristmasAnimation } from "@/components/shared/christmas-animation";
+import { APP_NAME } from "@/core/version";
 
-const poppins = Poppins({
+const plusJakarta = Plus_Jakarta_Sans({
   subsets: ["latin"],
   weight: ["400", "500", "600", "700"],
-  variable: "--font-poppins",
+  variable: "--font-plus-jakarta",
   display: "swap",
 });
 
 export const metadata: Metadata = {
-  title: "Danuma LMS - Student Management & Analysis System",
-  description: "Modern, high-clarity Student Management & Performance Analysis System",
+  title: `${APP_NAME} • Simple Learning Management`,
+  description:
+    "Clear, mobile-first learning management for centers, teachers, staff, and students.",
 };
 
-export default function RootLayout({
-  children,
-}: {
-  children: React.ReactNode;
-}) {
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  themeColor: "#f8f9f5",
+};
+
+export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" suppressHydrationWarning className={cn(poppins.variable, poppins.className)}>
-      <body className="min-h-screen bg-background text-foreground font-sans tabular-nums antialiased selection:bg-primary selection:text-primary-foreground">
-        <Providers>
-          {children}
-          <ChristmasAnimation />
-        </Providers>
+    <html lang="en" className={plusJakarta.variable}>
+      <body className="min-h-dvh bg-background text-foreground font-sans">
+        <Providers>{children}</Providers>
       </body>
     </html>
   );

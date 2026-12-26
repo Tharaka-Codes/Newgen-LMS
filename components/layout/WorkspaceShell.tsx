@@ -38,7 +38,11 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 
+import { useAnimationControls } from "./useAnimationControls";
+
 export interface ShellUser {
+  animationEnabled: boolean;
+  loginMarker: string;
   userId: string;
   login: string;
   displayName: string;
@@ -126,6 +130,7 @@ export function WorkspaceShell({
   user: ShellUser;
   children: React.ReactNode;
 }) {
+  const animation = useAnimationControls(user);
   const pathname = usePathname();
   const router = useRouter();
   const queryClient = useQueryClient();
@@ -196,12 +201,15 @@ export function WorkspaceShell({
 
   return (
     <div className="min-h-dvh bg-background flex">
+      {animation.overlay}
+      {animation.prompt}
       {/* Desktop grouped sidebar */}
       <aside className="hidden lg:flex lg:w-68 lg:flex-col lg:fixed lg:inset-y-0 border-r border-border bg-sidebar">
         <div className="flex h-16 items-center justify-between border-b border-border px-5">
           <Link href="/dashboard" className="text-[1.25rem] font-bold text-primary tracking-tight">
             {APP_NAME}
           </Link>
+          {animation.toggle}
         </div>
 
         {user.availableCenters.length > 1 && (
@@ -275,8 +283,8 @@ export function WorkspaceShell({
       {/* Main area */}
       <div className="flex flex-1 flex-col lg:pl-68 min-w-0">
         {/* Compact mobile header */}
-        <header className="sticky top-0 z-30 flex h-16 items-center justify-between border-b border-border bg-card/95 px-4 backdrop-blur lg:hidden">
-          <Link href="/dashboard" className="text-[1.125rem] font-bold text-primary">
+        <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-2 border-b border-border bg-card/95 px-4 backdrop-blur lg:hidden">
+          <Link href="/dashboard" className="shrink-0 text-[1.125rem] font-bold text-primary">
             {APP_NAME}
           </Link>
           {user.availableCenters.length > 1 ? (
@@ -285,7 +293,7 @@ export function WorkspaceShell({
               onValueChange={handleSwitchCenter}
               disabled={switching}
             >
-              <SelectTrigger className="h-10 max-w-44 rounded-full border-input bg-background px-3 text-sm">
+              <SelectTrigger className="h-10 min-w-0 max-w-44 rounded-full border-input bg-background px-3 text-sm">
                 <SelectValue placeholder="Center" />
               </SelectTrigger>
               <SelectContent>
@@ -301,6 +309,7 @@ export function WorkspaceShell({
               {user.centerName || roleLabel[user.activeRole]}
             </span>
           )}
+          {animation.toggle}
         </header>
 
         <main className="flex-1 w-full max-w-7xl mx-auto px-4 py-5 pb-28 sm:px-6 lg:px-8 lg:py-8 lg:pb-10">

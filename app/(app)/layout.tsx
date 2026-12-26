@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { connection } from "next/server";
@@ -20,6 +21,8 @@ async function AuthenticatedLayout({ children }: { children: React.ReactNode }) 
       key={`${ctx.userId}:${ctx.centerId}:${ctx.activeRole}`}
       user={{
         userId: ctx.userId,
+        animationEnabled: ctx.preferences.seasonalAnimation ?? false,
+        loginMarker: createHash("sha256").update(ctx.sessionId).digest("hex"),
         login: ctx.login,
         displayName: ctx.displayName,
         activeRole: ctx.activeRole,

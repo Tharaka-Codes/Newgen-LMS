@@ -31,7 +31,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="en" className={plusJakarta.variable}>
       <body className="min-h-dvh bg-background text-foreground font-sans">
-        {showFireworks && (
+        <Providers animation={showFireworks && (
           <Fireworks
             className="pointer-events-none fixed inset-0 z-10 h-dvh w-full motion-reduce:hidden print:hidden"
             colors={["--firework-1", "--firework-2", "--firework-3", "--firework-4", "--firework-5", "--firework-6"]}
@@ -43,8 +43,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             speed={0.4}
             trails={1}
           />
-        )}
-        <Providers>{children}</Providers>
+        )}>
+          {children}
+        </Providers>
       </body>
     </html>
   );

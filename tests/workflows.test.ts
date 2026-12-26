@@ -5,6 +5,7 @@ import { connectDB, disconnectDB } from "@/core/db";
 import { scheduledInstant } from "@/core/academic";
 import { CenterAssignment, User } from "@/modules/users/models";
 import { Enrollment, Subject } from "@/modules/learning/models";
+import { Announcement, noticeAudience } from "@/modules/notices/models";
 import { Mark } from "@/modules/assessments/models";
 import { POST as createClass } from "@/app/api/v1/classes/route";
 import { POST as createTest, GET as tests } from "@/app/api/v1/assessments/route";
@@ -121,9 +122,13 @@ it("scopes grants, separates attendance from marks, and locks publication atomic
   actor = teacher;
   role = "teacher";
   expect((await draft(9, 1)).status).toBe(409);
-  expect((await publish(request({ expectedRevision: 2 }), { params })).status).toBe(200);
+  expect((await publish(request({ expectedRevision: 2, createNotice: true }), { params })).status).toBe(200);
   expect((await draft(9, 3)).status).toBe(409);
-  expect((await publish(request({ expectedRevision: 3 }), { params })).status).toBe(409);
+  expect((await publish(request({ expectedRevision: 3, createNotice: true }), { params })).status).toBe(409);
+  const notice = { resultAssessmentId: id };
+  expect(await Announcement.countDocuments(notice)).toBe(1);
+  expect(await Announcement.countDocuments({ ...notice, ...noticeAudience(student) })).toBe(1);
+  expect(await Announcement.countDocuments({ ...notice, ...noticeAudience(oid()) })).toBe(0);
   expect((await update(request(values, "PATCH"), { params })).status).toBe(409);
   expect((await archive(request({}, "DELETE"), { params })).status).toBe(409);
   expect((await Mark.findOne({ assessmentId: id }).lean())?.score).toBe(0);
@@ -144,6 +149,7 @@ it("allows only one winning revision when a draft races publication", async () =
   if (write.ok) expect((await publish(request({ expectedRevision: 3 }), { params })).status).toBe(200);
   const final = await Mark.findOne({ assessmentId: id }).lean();
   expect(final?.publishedAt).toBeTruthy();
+  expect(await Announcement.countDocuments({ resultAssessmentId: id })).toBe(0);
   expect(final?.score).toBe(release.ok ? 7 : 8);
 });
 

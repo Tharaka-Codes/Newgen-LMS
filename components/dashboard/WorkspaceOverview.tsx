@@ -6,7 +6,7 @@ import { connectDB, toObjectId } from "@/core/db";
 import { toLocalDateKey, formatTimeRange } from "@/lib/format";
 import { ClassModel, Enrollment, Subject } from "@/modules/learning/models";
 import { Assessment, Mark } from "@/modules/assessments/models";
-import { Announcement } from "@/modules/notices/models";
+import { Announcement, noticeAudience } from "@/modules/notices/models";
 import { Organization, Center } from "@/modules/organizations/models";
 import { Release } from "@/modules/releases/models";
 import { computePercentage } from "@/modules/reporting/calculations";
@@ -165,6 +165,7 @@ async function DashboardLoader({ calendarOnly }: { calendarOnly: boolean }) {
           }).lean()
         : Promise.resolve([]),
       Announcement.find({
+        ...noticeAudience(),
         organizationId: ctx.organizationObjectId,
         centerId: ctx.centerObjectId,
         state: "published",
@@ -337,18 +338,30 @@ async function DashboardLoader({ calendarOnly }: { calendarOnly: boolean }) {
         $or: [
           { scope: "organization" },
           { scope: "center", centerId: ctx.centerObjectId },
-          { scope: "class", classId: { $in: classIds } },
+          { scope: "class", centerId: ctx.centerObjectId, classId: { $in: classIds } },
         ],
+        $and: [noticeAudience(toObjectId(ctx.studentProfileId))],
       })
         .sort({ publishedAt: -1, _id: -1 })
         .limit(5)
         .lean(),
     ]);
     const assessMap = new Map(allAssessments.map((a) => [a._id.toString(), a]));
+    const classSlugs = new Map(classes.map(c => [String(c._id), c.slug]));
 
     const calendarEvents: CalendarEvent[] = [
       ...expandClassSchedules(classes, (c) => `/classes/${c.slug}`),
-      ...allAssessments.map((a) => assessmentToEvent({ ...a, state: a.state === "published" ? "published" : "scheduled" }, a.state === "published" ? "/marks" : "/classes", ctx.centerTimezone)),
+      ...allAssessments.flatMap((a) => {
+        const published = a.state === "published";
+        const slug = classSlugs.get(String(a.classId));
+        if (!published && !slug) return [];
+        const target = published ? "/marks" : `/classes/${slug}`;
+        return assessmentToEvent(
+          { ...a, state: published ? "published" : "scheduled" },
+          `${target}?assessmentId=${a._id}`,
+          ctx.centerTimezone
+        );
+      }),
       ...notices.map((n) => ({
         id: `notice-${n._id.toString()}`,
         title: n.title,
@@ -399,6 +412,7 @@ async function DashboardLoader({ calendarOnly }: { calendarOnly: boolean }) {
           title: n.title,
           body: n.body,
           scope: n.scope,
+          resultAssessmentId: n.resultAssessmentId?.toString(),
         }))}
         calendarEvents={calendarEvents}
       />

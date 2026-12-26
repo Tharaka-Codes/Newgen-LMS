@@ -8,6 +8,8 @@ export interface IAnnouncement {
   teacherOwnerId?: Types.ObjectId | null;
   scope: "platform" | "organization" | "center" | "class";
   audience: string[];
+  resultAssessmentId?: Types.ObjectId;
+  recipientStudentIds?: Types.ObjectId[];
   title: string;
   body: string;
   authorId: Types.ObjectId;
@@ -30,6 +32,8 @@ const announcementSchema = new Schema<IAnnouncement>(
       enum: ["platform", "organization", "center", "class"],
       required: true,
     },
+    resultAssessmentId: { type: Schema.Types.ObjectId, ref: "Assessment" },
+    recipientStudentIds: { type: [Schema.Types.ObjectId], default: undefined },
     audience: { type: [String], default: ["all"] },
     title: { type: String, required: true, trim: true, maxlength: 140 },
     body: { type: String, required: true, trim: true, maxlength: 4000 },
@@ -44,6 +48,26 @@ const announcementSchema = new Schema<IAnnouncement>(
 
 announcementSchema.index({ organizationId: 1, centerId: 1, scope: 1, state: 1, publishedAt: -1 });
 announcementSchema.index({ classId: 1, teacherOwnerId: 1, state: 1, publishedAt: -1 });
+
+// Regular notices follow their scope. Result notices also require a published roster match.
+export function noticeAudience(studentId?: Types.ObjectId) {
+  const regular = { resultAssessmentId: { $exists: false } };
+  return studentId ? { $or: [regular, { recipientStudentIds: studentId }] } : regular;
+}
+
+export function studentNoticeFilter(organizationId: Types.ObjectId, centerId: Types.ObjectId,
+  studentId: Types.ObjectId, classIds: Types.ObjectId[]) {
+  return {
+    state: "published" as const,
+    $or: [
+      { scope: "platform" as const },
+      { scope: "organization" as const, organizationId },
+      { scope: "center" as const, organizationId, centerId },
+      { scope: "class" as const, organizationId, centerId, classId: { $in: classIds } },
+    ],
+    $and: [noticeAudience(studentId)],
+  };
+}
 
 export const Announcement: Model<IAnnouncement> =
   mongoose.models.Announcement ||

@@ -5,6 +5,7 @@ import { z } from "zod";
 import { jsonError, jsonOk, parseJsonBody } from "@/core/http";
 import { buildTeacherScopeFilter, requireCenterScope } from "@/core/auth";
 import { recordAudit } from "@/core/audit";
+import { Announcement } from "@/modules/notices/models";
 import { Enrollment } from "@/modules/learning/models";
 import { Assessment, AssessmentSession, Mark } from "@/modules/assessments/models";
 
@@ -14,7 +15,10 @@ export async function POST(
 ) {
   const requestId = createRequestId();
   try {
-    const input = await parseJsonBody(request, z.object({ expectedRevision: z.number().int().positive() }));
+    const input = await parseJsonBody(request, z.object({
+      expectedRevision: z.number().int().positive(),
+      createNotice: z.boolean().default(false),
+    }));
     const ctx = await requireCenterScope();
     if (ctx.activeRole !== "teacher") {
       throw forbidden("Only the class teacher can publish marks.");
@@ -71,10 +75,11 @@ export async function POST(
       }
 
       const now = new Date();
+      const studentIds = activeEnrollments.map(e => e.studentId);
       await Mark.updateMany(
         {
           assessmentSessionId: sitting._id,
-          studentId: { $in: activeEnrollments.map(e => e.studentId) },
+          studentId: { $in: studentIds },
           teacherOwnerId: assessment.teacherOwnerId,
         },
         { $set: { publishedAt: now } }
@@ -90,6 +95,24 @@ export async function POST(
       assessment.revision += 1;
       await assessment.save();
 
+      if (input.createNotice) {
+        await Announcement.create({
+          organizationId: assessment.organizationId,
+          centerId: assessment.centerId,
+          classId: assessment.classId,
+          teacherOwnerId: assessment.teacherOwnerId,
+          authorId: ctx.userObjectId,
+          scope: "class",
+          audience: ["student"],
+          resultAssessmentId: assessment._id,
+          recipientStudentIds: studentIds,
+          title: "Results published",
+          body: `Results for “${assessment.title}” are now available.`,
+          state: "published",
+          publishedAt: now,
+        });
+      }
+
       await recordAudit({
         actorUserId: ctx.userObjectId,
         actorRole: ctx.activeRole,
@@ -100,10 +123,10 @@ export async function POST(
         resourceId: assessment._id.toString(),
         outcome: "success",
         requestId,
-        metadata: { studentCount: activeEnrollments.length },
+        metadata: { studentCount: studentIds.length, noticeCreated: input.createNotice },
       });
 
-      return jsonOk({ published: true, publishedAt: now }, 200, requestId);
+      return jsonOk({ published: true, publishedAt: now, noticeCreated: input.createNotice }, 200, requestId);
     });
   } catch (err) {
     return jsonError(err, requestId);

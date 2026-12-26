@@ -3,6 +3,8 @@
 @import "shadcn/tailwind.css";
 
 @theme inline {
+  --color-calendar-past: #e8eaed;
+  --color-calendar-past-border: #d4d7dc;
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);

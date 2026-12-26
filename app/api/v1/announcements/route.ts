@@ -6,7 +6,7 @@ import { buildTeacherScopeFilter, requireAuth } from "@/core/auth";
 import { announcementInputSchema } from "@/core/schemas";
 import { recordAudit } from "@/core/audit";
 import { ClassModel, Enrollment } from "@/modules/learning/models";
-import { Announcement } from "@/modules/notices/models";
+import { Announcement, noticeAudience, studentNoticeFilter } from "@/modules/notices/models";
 
 export async function GET(request: Request) {
   const requestId = createRequestId();
@@ -14,6 +14,7 @@ export async function GET(request: Request) {
     const ctx = await requireAuth();
     await connectDB();
 
+    let studentFilter;
     let orClauses: Array<Record<string, unknown>> = [{ scope: "platform", state: "published" }];
 
     if (ctx.organizationObjectId && ctx.centerObjectId) {
@@ -42,13 +43,8 @@ export async function GET(request: Request) {
         })
           .select("classId")
           .lean();
-        if (enrolled.length > 0) {
-          orClauses.push({
-            scope: "class",
-            classId: { $in: enrolled.map((e) => e.classId) },
-            state: "published",
-          });
-        }
+        studentFilter = studentNoticeFilter(ctx.organizationObjectId, ctx.centerObjectId,
+          toObjectId(ctx.studentProfileId), enrolled.map(e => e.classId));
       } else if (["owner", "branch_admin"].includes(ctx.activeRole)) {
         orClauses.push({
           scope: "class",
@@ -62,7 +58,8 @@ export async function GET(request: Request) {
     }
 
     const { match, skip, size } = listQuery(request, ["title","body"], "scope");
-    const items = await Announcement.find({ $and: [{ $or: orClauses }, match] })
+    const visibility = studentFilter ?? { $and: [{ $or: orClauses }, noticeAudience()] };
+    const items = await Announcement.find({ $and: [visibility, match] })
       .sort({ createdAt: -1, _id: -1 })
       .skip(skip).limit(size + 1)
       .lean();
@@ -85,6 +82,7 @@ export async function GET(request: Request) {
             id: a._id.toString(),
             scope: a.scope,
             classId: a.classId?.toString() ?? null,
+            resultAssessmentId: a.resultAssessmentId?.toString(),
             title: a.title,
             body: a.body,
             publishedAt: a.publishedAt,

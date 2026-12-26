@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { NoticeBadge, UpdatesContext, useStudentUpdates } from "./StudentUpdates";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { toast } from "sonner";
@@ -130,6 +131,7 @@ export function WorkspaceShell({
   user: ShellUser;
   children: React.ReactNode;
 }) {
+  const updates = useStudentUpdates(user);
   const animation = useAnimationControls(user);
   const pathname = usePathname();
   const router = useRouter();
@@ -255,6 +257,7 @@ export function WorkspaceShell({
               >
                 <Icon className="size-6 shrink-0" aria-hidden="true" />
                 <span className="truncate">{item.label}</span>
+                {item.href === "/announcements" && <NoticeBadge updates={updates} />}
               </Link>
             );
           })}
@@ -313,7 +316,7 @@ export function WorkspaceShell({
         </header>
 
         <main className="flex-1 w-full max-w-7xl mx-auto px-4 py-5 pb-28 sm:px-6 lg:px-8 lg:py-8 lg:pb-10">
-          {allowedPage ? children : <section className="space-y-4">
+          {allowedPage ? <UpdatesContext.Provider value={updates}>{children}</UpdatesContext.Provider> : <section className="space-y-4">
             <h1>This page is unavailable for your account.</h1>
             <Link href="/dashboard" className="underline">Go home</Link>
           </section>}
@@ -383,6 +386,7 @@ export function WorkspaceShell({
                 >
                   <Icon className="size-6 shrink-0" aria-hidden="true" />
                   <span>{item.label}</span>
+                  {item.href === "/announcements" && <NoticeBadge updates={updates} />}
                 </Link>
               );
             })}

@@ -1,7 +1,10 @@
 "use client";
 
+import { useSeenNotices } from "@/components/layout/StudentUpdates";
+
 import { usePagedList } from "@/components/shared/usePagedList";
 
+import Link from "next/link";
 import * as React from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useWatch, useForm } from "react-hook-form";
@@ -32,6 +35,7 @@ interface NoticeRow {
   title: string;
   body: string;
   publishedAt: string;
+  resultAssessmentId?: string;
   canManage: boolean;
 }
 
@@ -162,6 +166,8 @@ export default function AnnouncementsPage() {
     }
   }
 
+  useSeenNotices(query.data);
+
   return (
     <div className="space-y-6">
       <PageHeader
@@ -187,7 +193,11 @@ export default function AnnouncementsPage() {
               highlight={formatLocalDate(n.publishedAt)}
               status={<StatusText tone="info">{n.scope}</StatusText>}
               actions={
-                n.canManage ? (
+                n.resultAssessmentId ? (
+                  <ActionButton asChild intent="primary">
+                    <Link href={`/marks?assessmentId=${n.resultAssessmentId}`}>View marks</Link>
+                  </ActionButton>
+                ) : n.canManage ? (
                   <>
                     <ActionButton intent="edit" onClick={() => openEdit(n)}>
                       Edit

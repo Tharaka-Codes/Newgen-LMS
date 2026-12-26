@@ -2,6 +2,7 @@
 
 import { useListFilters } from "@/components/shared/useListFilters";
 
+import { Checkbox } from "@/components/ui/checkbox";
 import { ConfirmAction } from "@/components/shared/FormSheet";
 import * as React from "react";
 import { useSearchParams } from "next/navigation";
@@ -35,6 +36,7 @@ export default function EvaluateMarksPage() {
     sp.get("assessmentId") || ""
   );
   const [draftEdits, setDraftEdits] = React.useState<Record<string, Partial<MarkRow>>>({});
+  const [createNotice, setCreateNotice] = React.useState(false);
   const [confirming, setConfirming] = React.useState(false);
   const [saving, setSaving] = React.useState(false);
   const [publishing, setPublishing] = React.useState(false);
@@ -150,14 +152,14 @@ export default function EvaluateMarksPage() {
       const res = await fetch(`/api/v1/assessments/${assessmentId}/publish`, {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ expectedRevision: test?.revision }),
+        body: JSON.stringify({ expectedRevision: test?.revision, createNotice }),
       });
       const json = await res.json();
       if (!res.ok) {
         toast.error(json?.error?.message || "Could not publish marks.");
         return;
       }
-      toast.success("Results published");
+      toast.success(json.data.noticeCreated ? "Results published and notice posted" : "Results published");
       for (const key of ["students", "analysis", "student-analysis-self", "class-tests"]) {
         void qc.invalidateQueries({ queryKey: [key] });
       }
@@ -295,14 +297,20 @@ export default function EvaluateMarksPage() {
             <ActionButton intent="edit" disabled={publishing} loading={saving} onClick={saveDraft}>
               Save draft
             </ActionButton>
-            {test?.canPublish && <ActionButton intent="primary" disabled={dirty || saving} loading={publishing} onClick={() => setConfirming(true)}>
+            {test?.canPublish && <ActionButton intent="primary" disabled={dirty || saving} loading={publishing} onClick={() => { setCreateNotice(false); setConfirming(true); }}>
               Publish results
             </ActionButton>}
             {dirty && <p>Save the draft first.</p>}
           </div>}
           <ConfirmAction open={confirming} onOpenChange={setConfirming} title="Publish results?"
             description="Students will see their marks. You cannot change them after publishing."
-            onConfirm={publishResults} intent="primary" confirmLabel="Publish" loading={publishing} />
+            onConfirm={publishResults} intent="primary" confirmLabel="Publish" loading={publishing}>
+            <label className="flex min-h-11 cursor-pointer items-center gap-3 text-base">
+              <Checkbox checked={createNotice} disabled={publishing}
+                onCheckedChange={value => setCreateNotice(value === true)} />
+              Also create a notice for the students
+            </label>
+          </ConfirmAction>
         </>
       )}
     </div>

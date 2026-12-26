@@ -3,7 +3,7 @@
 import { useListFilters } from "@/components/shared/useListFilters";
 import * as React from "react";
 import Link from "next/link";
-import { useParams } from "next/navigation";
+import { useParams, useSearchParams } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { formatScheduleSummary } from "@/lib/format";
@@ -33,6 +33,7 @@ interface CandidateStudent {
 export default function ClassDetailPage() {
   const params = useParams<{ slug: string }>();
   const slug = params.slug;
+  const assessmentId = useSearchParams().get("assessmentId");
   const qc = useQueryClient();
 
   const [enrollOpen, setEnrollOpen] = React.useState(false);
@@ -86,7 +87,7 @@ export default function ClassDetailPage() {
     queryFn: async () => {
       const res = await fetch(`/api/v1/assessments?classId=${query.data?.class.id}`);
       if (!res.ok) throw new Error("Could not load tests");
-      return (await res.json()).data.assessments as Array<{ id: string; title: string; localDate: string; localTime: string; state: string }>;
+      return (await res.json()).data.assessments as Array<{ id: string; title: string; type: string; maxMarks: number; localDate: string; localTime: string; state: string }>;
     },
   });
   const candidatesQuery = useQuery({
@@ -213,6 +214,33 @@ export default function ClassDetailPage() {
 
   const cls = query.data.class;
   const roster = query.data.roster;
+
+  if (assessmentId) {
+    if (meQuery.isPending || tests.isLoading) return <LoadingState rows={2} />;
+    if (meQuery.isError) return <ErrorState onRetry={() => meQuery.refetch()} />;
+    if (role === "student") {
+      if (tests.isError) return <ErrorState onRetry={() => tests.refetch()} />;
+      const test = tests.data?.find(item => item.id === assessmentId);
+      return (
+        <div className="space-y-5">
+          <PageHeader title={test?.title ?? "Test unavailable"} subtitle={cls.title} />
+          {test && (
+            <DataCard title={test.type.charAt(0).toUpperCase() + test.type.slice(1)}
+              meta={test.localDate + " · " + test.localTime}
+              highlight={test.maxMarks + " marks"}
+              actions={test.state === "published" && (
+                <ActionButton asChild intent="primary">
+                  <Link href={`/marks?assessmentId=${test.id}`}>My marks</Link>
+                </ActionButton>
+              )}>
+              <p>{cls.teacherName}</p>
+            </DataCard>
+          )}
+          <ActionButton asChild><Link href={`/classes/${cls.slug}`}>View class</Link></ActionButton>
+        </div>
+      );
+    }
+  }
 
   return (
     <div className="space-y-6">

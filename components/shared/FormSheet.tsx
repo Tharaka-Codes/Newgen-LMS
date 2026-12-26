@@ -67,6 +67,7 @@ export function ConfirmAction({
   onOpenChange,
   title,
   description,
+  children,
   confirmLabel = "Delete",
   onConfirm,
   loading = false,
@@ -76,6 +77,7 @@ export function ConfirmAction({
   onOpenChange: (open: boolean) => void;
   title: string;
   description: string;
+  children?: React.ReactNode;
   confirmLabel?: string;
   onConfirm: () => void;
   loading?: boolean;
@@ -92,6 +94,7 @@ export function ConfirmAction({
             {description}
           </AlertDialogDescription>
         </AlertDialogHeader>
+        {children}
         <AlertDialogFooter className="mt-4 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
           <AlertDialogCancel asChild>
             <ActionButton intent="neutral">Cancel</ActionButton>

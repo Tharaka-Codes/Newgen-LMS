@@ -34,7 +34,7 @@ export interface DashboardProps {
     state: string;
     scoreLabel?: string;
   }>;
-  notices: Array<{ id: string; title: string; body: string; scope: string }>;
+  notices: Array<{ id: string; title: string; body: string; scope: string; resultAssessmentId?: string }>;
   calendarEvents: CalendarEvent[];
 }
 
@@ -320,6 +320,11 @@ export function DashboardClient({
                 title={n.title}
                 meta={<span className="line-clamp-2">{n.body}</span>}
                 status={<StatusText tone="info">{n.scope}</StatusText>}
+                actions={n.resultAssessmentId && (
+                  <ActionButton asChild intent="primary">
+                    <Link href={`/marks?assessmentId=${n.resultAssessmentId}`}>View marks</Link>
+                  </ActionButton>
+                )}
               />
             ))}
           </div>

@@ -66,20 +66,13 @@ function isSameDay(a: Date, b: Date): boolean {
   );
 }
 
-function isSameMonth(a: Date, b: Date): boolean {
-  return a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth();
-}
-
 function buildMonthGrid(monthDate: Date, weekStartsOn: 0 | 1): Date[] {
-  const first = startOfMonth(monthDate);
-  const startDay = first.getDay();
-  const offset = (startDay - weekStartsOn + 7) % 7;
-  const cursor = new Date(first.getFullYear(), first.getMonth(), 1 - offset);
-  const cells: Date[] = [];
-  for (let i = 0; i < 42; i++) {
-    cells.push(new Date(cursor.getFullYear(), cursor.getMonth(), cursor.getDate() + i));
-  }
-  return cells;
+  const year = monthDate.getFullYear();
+  const month = monthDate.getMonth();
+  const count = new Date(year, month + 1, 0).getDate();
+  const leading = (new Date(year, month, 1).getDay() - weekStartsOn + 7) % 7;
+  const length = Math.ceil((leading + count) / 7) * 7;
+  return Array.from({ length }, (_, i) => new Date(year, month, i + 1 - leading));
 }
 
 function weekdayNames(weekStartsOn: 0 | 1): string[] {
@@ -125,10 +118,9 @@ export function EventCalendar({
   );
   const [selected, setSelected] = React.useState<Date>(() => initialDate);
 
-  const days = React.useMemo(
-    () => buildMonthGrid(visibleMonth, weekStartsOn),
-    [visibleMonth, weekStartsOn]
-  );
+  const days = React.useMemo(() => buildMonthGrid(visibleMonth, weekStartsOn), [visibleMonth, weekStartsOn]);
+  const nextMonth = addMonths(visibleMonth, 1);
+  const todayKey = toDateKey(todayDate);
   const weekdays = React.useMemo(() => weekdayNames(weekStartsOn), [weekStartsOn]);
 
   const list = useListFilters(events, "events", event =>
@@ -235,7 +227,7 @@ export function EventCalendar({
             {days.map((date) => {
               const key = toDateKey(date);
               const dayEvents = grouped.get(key) ?? [];
-              const outside = !isSameMonth(date, visibleMonth);
+              const isPast = key < todayKey;
               const isSelected = isSameDay(date, selected);
               const isToday = isSameDay(date, todayDate);
               const visibleChips = dayEvents.slice(0, 2);
@@ -245,6 +237,7 @@ export function EventCalendar({
                 <button
                   key={key}
                   type="button"
+                  aria-current={isToday ? "date" : undefined}
                   aria-pressed={isSelected}
                   aria-label={`${date.toDateString()}${
                     dayEvents.length
@@ -253,23 +246,24 @@ export function EventCalendar({
                   }`}
                   onClick={() => {
                     setSelected(date);
-                    if (!isSameMonth(date, visibleMonth)) {
-                      setVisibleMonth(startOfMonth(date));
-                    }
+                    if (date < visibleMonth || date >= nextMonth) setVisibleMonth(startOfMonth(date));
                   }}
                   className={cn(
                     "flex min-h-14 sm:min-h-22 flex-col items-center sm:items-stretch gap-1 rounded-2xl border p-1.5 sm:p-2 text-left transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/40",
-                    outside
-                      ? "border-transparent bg-muted/40 text-muted-foreground"
-                      : "border-border bg-card text-foreground hover:bg-secondary/60",
-                    isToday && !isSelected && "border-primary/60 bg-primary-soft/40",
-                    isSelected && "border-primary bg-primary-soft ring-2 ring-primary/25"
+                    isToday
+                      ? "border-primary bg-primary text-primary-foreground hover:bg-primary-hover"
+                      : isPast || date < visibleMonth
+                        ? "border-calendar-past-border bg-calendar-past text-foreground hover:bg-calendar-past-border"
+                        : date >= nextMonth
+                          ? "border-primary/25 bg-primary-soft text-primary-hover hover:bg-primary/15"
+                          : "border-border bg-card text-foreground hover:bg-secondary/60",
+                    isSelected && "border-primary ring-2 ring-primary/35"
                   )}
                 >
                   <span
                     className={cn(
                       "flex size-7 items-center justify-center rounded-full text-sm font-semibold",
-                      isToday && "bg-primary text-primary-foreground",
+                      isToday && "bg-primary-foreground text-primary-hover",
                       isSelected && !isToday && "bg-foreground text-card"
                     )}
                   >
@@ -284,7 +278,8 @@ export function EventCalendar({
                           key={entry.id}
                           className={cn(
                             "size-1.5 rounded-full",
-                            TONE_DOT_CLASS[entry.tone ?? "accent"]
+                            TONE_DOT_CLASS[entry.tone ?? "accent"],
+                            isToday && "ring-1 ring-primary-foreground"
                           )}
                         />
                       ))}
@@ -306,7 +301,7 @@ export function EventCalendar({
                       </span>
                     ))}
                     {extraCount > 0 && (
-                      <span className="px-1 text-xs font-medium text-muted-foreground">
+                      <span className="px-1 text-xs font-medium">
                         +{extraCount} more
                       </span>
                     )}
@@ -347,7 +342,7 @@ export function EventCalendar({
                       aria-hidden="true"
                       className={cn(
                         "mt-2 size-2.5 shrink-0 rounded-full",
-                        TONE_DOT_CLASS[entry.tone ?? "accent"]
+                        TONE_DOT_CLASS[entry.tone ?? "accent"],
                       )}
                     />
                     <div className="min-w-0 flex-1 space-y-0.5">

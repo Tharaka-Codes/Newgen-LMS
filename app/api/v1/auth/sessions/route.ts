@@ -19,7 +19,7 @@ export async function GET() {
       expiresAt: { $gt: now },
       idleExpiresAt: { $gt: now },
     })
-      .sort({ lastSeenAt: -1 })
+      .sort({ createdAt: -1, _id: -1 })
       .select("_id deviceLabel lastSeenAt createdAt")
       .lean();
 

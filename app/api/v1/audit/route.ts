@@ -1,10 +1,13 @@
+import { connection } from "next/server";
+import { listQuery } from "@/core/list-query";
 import { connectDB } from "@/core/db";
 import { createRequestId, forbidden } from "@/core/errors";
 import { jsonError, jsonOk } from "@/core/http";
 import { requireAuth } from "@/core/auth";
 import { AuditEvent } from "@/core/audit";
 
-export async function GET() {
+export async function GET(request: Request) {
+  await connection();
   const requestId = createRequestId();
   try {
     const ctx = await requireAuth();
@@ -21,14 +24,16 @@ export async function GET() {
       filter.centerId = ctx.centerObjectId;
     }
 
-    const events = await AuditEvent.find(filter)
-      .sort({ createdAt: -1 })
-      .limit(100)
+    const { match, skip, size } = listQuery(request, ["actorRole","action","resourceType","requestId","outcome"], "actorRole");
+    const events = await AuditEvent.find({ $and: [filter, match] })
+      .sort({ createdAt: -1, _id: -1 })
+      .skip(skip).limit(size + 1)
       .lean();
 
     return jsonOk(
       {
-        events: events.map((e) => ({
+        more: events.length > size,
+        events: events.slice(0, size).map((e) => ({
           id: e._id.toString(),
           actorRole: e.actorRole ?? "—",
           action: e.action,

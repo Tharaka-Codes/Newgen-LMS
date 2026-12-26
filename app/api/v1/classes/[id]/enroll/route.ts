@@ -7,7 +7,7 @@ import { buildTeacherScopeFilter, requireCenterScope } from "@/core/auth";
 import { objectIdSchema } from "@/core/schemas";
 import { recordAudit } from "@/core/audit";
 import { ClassModel, Enrollment } from "@/modules/learning/models";
-import { StudentProfile } from "@/modules/users/models";
+import { CenterAssignment, StudentProfile } from "@/modules/users/models";
 
 const enrollSchema = z
   .object({
@@ -25,7 +25,7 @@ export async function POST(
   const requestId = createRequestId();
   try {
     const ctx = await requireCenterScope();
-    if (!["teacher", "owner", "branch_admin"].includes(ctx.activeRole)) {
+    if (ctx.activeRole !== "teacher") {
       throw forbidden();
     }
     const { id } = await context.params;
@@ -49,6 +49,9 @@ export async function POST(
 
     // Verify all requested students belong to this exact organization
     const validStudents = await StudentProfile.find({
+      userId: { $in: await CenterAssignment.distinct("userId", {
+        organizationId: ctx.organizationObjectId, centerId: ctx.centerObjectId, role: "student", status: "active",
+      }) },
       _id: { $in: requestedIds.map(toObjectId) },
       organizationId: ctx.organizationObjectId,
       status: "active",
@@ -131,7 +134,7 @@ export async function DELETE(
   try {
     assertTrustedOrigin(request);
     const ctx = await requireCenterScope();
-    if (!["teacher", "owner", "branch_admin"].includes(ctx.activeRole)) {
+    if (ctx.activeRole !== "teacher") {
       throw forbidden();
     }
     const { id } = await context.params;

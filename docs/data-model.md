@@ -1,4 +1,4 @@
-# Newgen LMS v1.0.0 — Data Model & Field Dictionary
+# Newgen LMS v1.1.0 — Data Model & Field Dictionary
 
 ## Conventions
 - All tenant collections require `organizationId` (`ObjectId`). Center-scoped collections require `centerId` (`ObjectId`).

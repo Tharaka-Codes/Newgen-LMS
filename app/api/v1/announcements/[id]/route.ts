@@ -31,7 +31,7 @@ function canManageAnnouncement(
   }
   if (ctx.activeRole === "owner") return true;
   if (ctx.activeRole === "branch_admin") {
-    return doc.centerId?.toString() === ctx.centerId;
+    return doc.scope !== "organization" && doc.centerId?.toString() === ctx.centerId;
   }
   if (ctx.activeRole === "teacher") {
     return (

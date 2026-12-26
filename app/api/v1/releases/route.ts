@@ -1,3 +1,4 @@
+import { listQuery } from "@/core/list-query";
 import { connectDB } from "@/core/db";
 import { createRequestId } from "@/core/errors";
 import { jsonError, jsonOk, parseJsonBody } from "@/core/http";
@@ -7,16 +8,19 @@ import { recordAudit } from "@/core/audit";
 import { APP_BUILD_REF, APP_VERSION } from "@/core/version";
 import { Release } from "@/modules/releases/models";
 
-export async function GET() {
+export async function GET(request: Request) {
   const requestId = createRequestId();
   try {
     await connectDB();
-    const releases = await Release.find().sort({ createdAt: -1 }).limit(30).lean();
+    await requireSuperAdmin();
+    const { match, skip, size } = listQuery(request, ["version","buildRef","notes"], "state");
+    const releases = await Release.find(match).sort({ createdAt: -1, _id: -1 }).skip(skip).limit(size + 1).lean();
     return jsonOk(
       {
         currentVersion: APP_VERSION,
         buildRef: APP_BUILD_REF,
-        releases: releases.map((r) => ({
+        more: releases.length > size,
+        releases: releases.slice(0, size).map((r) => ({
           id: r._id.toString(),
           version: r.version,
           buildRef: r.buildRef,

@@ -1,4 +1,4 @@
-import { connectDB } from "@/core/db";
+import { connectDB, toObjectId } from "@/core/db";
 import { conflict, createRequestId, forbidden } from "@/core/errors";
 import { jsonError, jsonOk, parseJsonBody } from "@/core/http";
 import { buildTeacherScopeFilter, requireCenterScope } from "@/core/auth";
@@ -6,6 +6,8 @@ import { studentInputSchema } from "@/core/schemas";
 import { digestToken, generateOpaqueToken, generateSetupCode, hashPassword, normalizeLogin } from "@/core/password";
 import { recordAudit } from "@/core/audit";
 import { normalizeAdmissionNumber } from "@/lib/format";
+import { Mark } from "@/modules/assessments/models";
+import { computePercentage } from "@/modules/reporting/calculations";
 import { Enrollment } from "@/modules/learning/models";
 import { CenterAssignment, Membership, SetupToken, StudentProfile, User } from "@/modules/users/models";
 
@@ -43,7 +45,10 @@ export async function GET(request: Request) {
       };
     }
 
-    const profiles = await StudentProfile.find(profileFilter).lean();
+    profileFilter.userId = { $in: await CenterAssignment.distinct("userId", {
+        organizationId: ctx.organizationObjectId, centerId: ctx.centerObjectId, role: "student", status: "active",
+      }) };
+    const profiles = await StudentProfile.find(profileFilter).sort({ createdAt: -1, _id: -1 }).lean();
     const userIds = profiles.map((p) => p.userId);
     const users = await User.find({ _id: { $in: userIds } })
       .select("displayName login status")
@@ -72,8 +77,19 @@ export async function GET(request: Request) {
       );
     }
 
-    rows.sort((a, b) => a.displayName.localeCompare(b.displayName));
-    return jsonOk({ students: rows }, 200, requestId);
+    const totals = await Mark.aggregate<{ _id: string; earned: number; possible: number }>([
+      { $match: {
+        organizationId: ctx.organizationObjectId,
+        centerId: ctx.centerObjectId,
+        ...(ctx.activeRole === "teacher" ? buildTeacherScopeFilter(ctx) : {}),
+        studentId: { $in: rows.map(row => toObjectId(row.id)) },
+        publishedAt: { $ne: null }, resultState: "scored",
+        score: { $type: "number" }, maxMarksSnapshot: { $gt: 0 },
+      } },
+      { $group: { _id: "$studentId", earned: { $sum: "$score" }, possible: { $sum: "$maxMarksSnapshot" } } },
+    ]);
+    const scores = new Map(totals.map(t => [String(t._id), computePercentage(t.earned, t.possible)]));
+    return jsonOk({ students: rows.map(row => ({ ...row, overall: scores.get(row.id) ?? null })) }, 200, requestId);
   } catch (err) {
     return jsonError(err, requestId);
   }

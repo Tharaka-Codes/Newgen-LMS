@@ -1,17 +1,13 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
+import { usePagedList } from "@/components/shared/usePagedList";
+
 import { formatLocalDate, formatLocalTime } from "@/lib/format";
 import { PageHeader, StatusText } from "@/components/shared/DataCard";
-import { EmptyState, LoadingState } from "@/components/shared/StateBlocks";
+import { LoadingState } from "@/components/shared/StateBlocks";
 
 export default function AuditTrailPage() {
-  const query = useQuery({
-    queryKey: ["audit"],
-    queryFn: async () => {
-      const res = await fetch("/api/v1/audit");
-      const json = await res.json();
-      return (json.data?.events ?? []) as Array<{
+  const query = usePagedList<{
         id: string;
         actorRole: string;
         action: string;
@@ -19,18 +15,14 @@ export default function AuditTrailPage() {
         outcome: string;
         requestId: string;
         createdAt: string;
-      }>;
-    },
-  });
+      }>("audit", "events", "activity", "roles", ["owner","teacher","branch_admin","student","staff","super_admin","anonymous"]);
 
   return (
     <div className="space-y-6">
       <PageHeader title="Audit trail" subtitle="Read-only security and activity log" />
+      {query.controls}
 
       {query.isLoading && <LoadingState rows={3} />}
-      {query.data && query.data.length === 0 && (
-        <EmptyState title="No audit events yet" />
-      )}
       {query.data && query.data.length > 0 && (
         <div className="overflow-x-auto rounded-[20px] border border-border bg-card">
           <table className="w-full min-w-[640px] text-left text-base">

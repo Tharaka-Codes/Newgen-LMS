@@ -808,8 +808,8 @@ async function run() {
   // 9. Announcements
   await ensureAnnouncement(db, {
     scope: "platform",
-    title: "Newgen LMS v1.0.0 is live",
-    body: "Welcome to Newgen LMS v1.0.0. All centers, classes, attendance, and marks are now ready for Term 1.",
+    title: "Newgen LMS v1.2.0 is live",
+    body: "Welcome to Newgen LMS v1.2.0. All centers, classes, attendance, and marks are now ready for Term 1.",
     authorId: superId,
     publishedAt: new Date("2026-12-15T06:00:00.000Z"),
   });

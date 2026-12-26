@@ -56,6 +56,16 @@
 }
 
 :root {
+  --flight-navy: #102955;
+  --flight-gold: #ffc64b;
+  --flight-metal: #8399b4;
+  --firework-1: #ff2158;
+  --firework-2: #ff9200;
+  --firework-3: #00abee;
+  --firework-4: #9234ff;
+  --firework-5: #00ba58;
+  --firework-6: #304aff;
+
   /* Light warm near-white canvas and crisp surfaces */
   --background: #f8f9f5;
   --foreground: #14211a;

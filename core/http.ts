@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { ZodError, type z } from "zod";
-import { createRequestId, isAppError, isDuplicateKeyError } from "./errors";
+import { badRequest, createRequestId, isAppError, isDuplicateKeyError } from "./errors";
 import { assertTrustedOrigin } from "./csrf";
 
 export function jsonOk<T>(data: T, status = 200, requestId?: string): NextResponse {
@@ -115,13 +115,14 @@ export async function parseJsonBody<S extends z.ZodType>(
   assertTrustedOrigin(request);
   const contentType = request.headers.get("content-type") || "";
   if (!contentType.includes("application/json")) {
-    throw new Error("Expected application/json content type.");
+    throw badRequest("Expected application/json content type.");
   }
   const rawText = await request.text();
   if (rawText.length > 512_000) {
-    throw new Error("Request body is too large.");
+    throw badRequest("Request body is too large.");
   }
-  const json: unknown = rawText ? JSON.parse(rawText) : {};
+  let json: unknown;
+  try { json = rawText ? JSON.parse(rawText) : {}; } catch { throw badRequest("Invalid JSON."); }
   return schema.parse(json);
 }
 

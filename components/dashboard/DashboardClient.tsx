@@ -1,5 +1,6 @@
 "use client";
 
+import { useListFilters } from "@/components/shared/useListFilters";
 import Image from "next/image";
 import Link from "next/link";
 import type { ActiveRole } from "@/core/auth";
@@ -89,6 +90,14 @@ export function DashboardClient({
   const heading =
     role === "teacher" ? `Today, ${firstName}` : `Hello, ${firstName}`;
 
+  const classList = useListFilters(classes, "classes", c => c.title + " " + formatScheduleSummary(c.schedule), {
+    grades: c => "Grade " + c.grade,
+  });
+  const testList = useListFilters(assessments, "tests", t => t.title + " " + t.localDate, {
+    ...(role === "teacher" ? { statuses: (t: DashboardProps["assessments"][number]) => t.state } : {}),
+    months: t => t.localDate.slice(0, 7),
+  });
+  const noticeList = useListFilters(notices, "notices", n => n.title + " " + n.body, { audiences: n => n.scope });
   const nextClass = classes[0] ?? null;
   const hero = ROLE_HERO[role];
 
@@ -173,6 +182,7 @@ export function DashboardClient({
         <div className="grid gap-6 lg:grid-cols-3">
           <section className="space-y-3 lg:col-span-2">
             <h2 className="text-[1.25rem] font-semibold text-foreground">Your classes</h2>
+            {classList.controls}
             {classes.length === 0 ? (
               <EmptyState
                 title="No classes yet"
@@ -186,7 +196,7 @@ export function DashboardClient({
               />
             ) : (
               <div className="grid gap-3 sm:grid-cols-2">
-                {classes.map((c) => (
+                {classList.items.map((c) => (
                   <DataCard
                     key={c.id}
                     title={c.title}
@@ -210,6 +220,7 @@ export function DashboardClient({
 
           <section className="space-y-3">
             <h2 className="text-[1.25rem] font-semibold text-foreground">Tests needing marks</h2>
+            {testList.controls}
             {assessments.length === 0 ? (
               <EmptyState
                 title="All caught up"
@@ -218,7 +229,7 @@ export function DashboardClient({
               />
             ) : (
               <div className="space-y-3">
-                {assessments.map((a) => (
+                {testList.items.map((a) => (
                   <DataCard
                     key={a.id}
                     title={a.title}
@@ -242,6 +253,7 @@ export function DashboardClient({
         <div className="grid gap-6 lg:grid-cols-2">
           <section className="space-y-3">
             <h2 className="text-[1.25rem] font-semibold text-foreground">Latest published marks</h2>
+            {testList.controls}
             {assessments.length === 0 ? (
               <EmptyState
                 title="No published results yet"
@@ -250,7 +262,7 @@ export function DashboardClient({
               />
             ) : (
               <div className="space-y-3">
-                {assessments.map((a) => (
+                {testList.items.map((a) => (
                   <DataCard
                     key={a.id}
                     title={a.title}
@@ -269,6 +281,7 @@ export function DashboardClient({
 
           <section className="space-y-3">
             <h2 className="text-[1.25rem] font-semibold text-foreground">My classes</h2>
+            {classList.controls}
             {classes.length === 0 ? (
               <EmptyState
                 title="No classes yet"
@@ -277,7 +290,7 @@ export function DashboardClient({
               />
             ) : (
               <div className="space-y-3">
-                {classes.map((c) => (
+                {classList.items.map((c) => (
                   <DataCard
                     key={c.id}
                     title={c.title}
@@ -299,8 +312,9 @@ export function DashboardClient({
       {notices.length > 0 && (
         <section className="space-y-3">
           <h2 className="text-[1.25rem] font-semibold text-foreground">Recent notices</h2>
+          {noticeList.controls}
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {notices.map((n) => (
+            {noticeList.items.map((n) => (
               <DataCard
                 key={n.id}
                 title={n.title}

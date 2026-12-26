@@ -1,9 +1,12 @@
 "use client";
 
+import { useListFilters } from "@/components/shared/useListFilters";
+
+import { AssignStaff } from "@/components/shared/AssignStaff";
 import * as React from "react";
 import Link from "next/link";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useForm, useFieldArray } from "react-hook-form";
+import { useWatch, useForm, useFieldArray } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { toast } from "sonner";
 import type { z } from "zod";
@@ -30,6 +33,7 @@ interface ClassRow {
   title: string;
   subjectId: string;
   subjectName: string;
+  teacherName: string;
   grade: number;
   term: string;
   room: string;
@@ -40,16 +44,15 @@ interface ClassRow {
 
 export default function ClassesPage() {
   const qc = useQueryClient();
-  const [search, setSearch] = React.useState("");
   const [open, setOpen] = React.useState(false);
   const [editing, setEditing] = React.useState<ClassRow | null>(null);
   const [deleting, setDeleting] = React.useState<ClassRow | null>(null);
   const [isDeleting, setIsDeleting] = React.useState(false);
 
   const classesQuery = useQuery({
-    queryKey: ["classes", search],
+    queryKey: ["classes"],
     queryFn: async () => {
-      const res = await fetch(`/api/v1/classes?q=${encodeURIComponent(search)}`);
+      const res = await fetch("/api/v1/classes");
       if (!res.ok) throw new Error("Failed");
       const json = await res.json();
       return json.data.classes as ClassRow[];
@@ -62,7 +65,7 @@ export default function ClassesPage() {
       const res = await fetch("/api/v1/subjects");
       if (!res.ok) throw new Error("Failed");
       const json = await res.json();
-      return json.data.subjects as Array<{ id: string; name: string; code: string }>;
+      return json.data.subjects as Array<{ id: string; name: string; code: string; grades: number[] }>;
     },
   });
 
@@ -80,7 +83,7 @@ export default function ClassesPage() {
   const canManage =
     meQuery.isSuccess &&
     role !== null &&
-    ["teacher", "owner", "branch_admin"].includes(role);
+    role === "teacher";
 
   const form = useForm<ClassFormValues>({
     resolver: zodResolver(classInputSchema),
@@ -94,6 +97,7 @@ export default function ClassesPage() {
       schedule: [{ dayOfWeek: 1, startTime: "15:30", endTime: "17:00" }],
     },
   });
+  const fields = useWatch({ control: form.control });
 
   const scheduleFields = useFieldArray({
     control: form.control,
@@ -129,6 +133,11 @@ export default function ClassesPage() {
   }
 
   async function onSubmit(values: ClassFormValues) {
+    const subject = subjectsQuery.data?.find(s => s.id === values.subjectId);
+    if (subject && !subject.grades.includes(Number(values.grade))) {
+      form.setError("grade", { message: `${subject.name} is not available for Grade ${values.grade}.` }, { shouldFocus: true });
+      return;
+    }
     const url = editing ? `/api/v1/classes/${editing.id}` : "/api/v1/classes";
     const method = editing ? "PATCH" : "POST";
     const res = await fetch(url, {
@@ -138,6 +147,7 @@ export default function ClassesPage() {
     });
     const json = await res.json();
     if (!res.ok) {
+      if (json.error?.fieldErrors?.grade) form.setError("grade", { message: json.error.fieldErrors.grade });
       toast.error(json?.error?.message || "Could not save class.");
       return;
     }
@@ -163,6 +173,10 @@ export default function ClassesPage() {
     }
   }
 
+  const list = useListFilters(classesQuery.data, "classes", s => s.title + " " + s.teacherName + " " + s.room + " " + formatScheduleSummary(s.schedule), {
+    grades: s => "Grade " + s.grade, subjects: s => s.subjectName, days: s => s.schedule.map(slot => DAYS_OF_WEEK[slot.dayOfWeek]),
+  });
+
   return (
     <div className="space-y-6">
       <PageHeader
@@ -175,50 +189,24 @@ export default function ClassesPage() {
           ) : undefined
         }
       />
-
-      <div className="max-w-md">
-        <TextField
-          id="search-classes"
-          label="Search classes"
-          placeholder="Class title"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-        />
-      </div>
+      {list.controls}
 
       {classesQuery.isLoading && <LoadingState />}
       {classesQuery.isError && <ErrorState onRetry={() => classesQuery.refetch()} />}
 
       {classesQuery.data && classesQuery.data.length === 0 && (
         <EmptyState
-          title={search ? "No matching classes" : "No classes yet"}
-          description={
-            search
-              ? "Try a different search or clear your filter."
-              : "Create your first class to manage students, attendance, and tests."
-          }
-          imageSrc="/images/lms/empty-books.png"
-          action={
-            search ? (
-              <ActionButton intent="neutral" onClick={() => setSearch("")}>
-                Clear filters
-              </ActionButton>
-            ) : canManage ? (
-              <ActionButton intent="primary" onClick={openCreate}>
-                Add class
-              </ActionButton>
-            ) : undefined
-          }
+          title="No classes yet"
         />
       )}
 
-      {classesQuery.data && classesQuery.data.length > 0 && (
+      {classesQuery.data && list.items.length > 0 && (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {classesQuery.data.map((c) => (
+          {list.items.map((c) => (
             <DataCard
               key={c.id}
               title={c.title}
-              meta={formatScheduleSummary(c.schedule)}
+              meta={`${c.teacherName} · ${formatScheduleSummary(c.schedule)}`}
               highlight={
                 role !== "student"
                   ? `${c.studentCount} student${c.studentCount === 1 ? "" : "s"}`
@@ -228,11 +216,12 @@ export default function ClassesPage() {
                 <>
                   <ActionButton intent="neutral" asChild>
                     <Link href={`/classes/${c.slug}`}>
-                      {role === "student" ? "Open" : "Students"}
+                      {canManage ? "Students" : "Open"}
                     </Link>
                   </ActionButton>
                   {canManage && (
                     <>
+                      <AssignStaff type="class" id={c.id} title={c.title} />
                       <ActionButton intent="edit" onClick={() => openEdit(c)}>
                         Edit
                       </ActionButton>
@@ -275,7 +264,7 @@ export default function ClassesPage() {
             error={form.formState.errors.subjectId?.message}
           >
             <Select
-              value={form.watch("subjectId")}
+              value={fields.subjectId}
               onValueChange={(v) => form.setValue("subjectId", v, { shouldValidate: true })}
             >
               <SelectTrigger id="class-subject" className="h-12 w-full rounded-2xl border-input bg-card px-4 text-base">
@@ -343,7 +332,7 @@ export default function ClassesPage() {
             {scheduleFields.fields.map((field, index) => (
               <div key={field.id} className="rounded-2xl border border-border p-3 space-y-2">
                 <Select
-                  value={String(form.watch(`schedule.${index}.dayOfWeek`))}
+                  value={String(fields.schedule?.[index]?.dayOfWeek)}
                   onValueChange={(v) =>
                     form.setValue(`schedule.${index}.dayOfWeek`, Number(v))
                   }

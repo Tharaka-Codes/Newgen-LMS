@@ -55,12 +55,12 @@ async function run() {
   });
 
   await db.collection("releases").updateOne(
-    { version: "1.0.0" },
+    { version: "1.2.0" },
     {
       $setOnInsert: {
-        version: "1.0.0",
-        buildRef: "local-v1.0.0",
-        notes: "Initial Newgen LMS v1.0.0 release.",
+        version: "1.2.0",
+        buildRef: "local-v1.2.0",
+        notes: "Newgen LMS v1.2.0 with staff assignments and locked results.",
         state: "published",
         publishedAt: new Date(),
         createdAt: new Date(),
@@ -70,7 +70,7 @@ async function run() {
     { upsert: true }
   );
 
-  console.log(`Bootstrapped super_admin "${adminLogin}" and release v1.0.0 on "${dbName}".`);
+  console.log(`Bootstrapped super_admin "${adminLogin}" and release v1.2.0 on "${dbName}".`);
   await mongoose.disconnect();
 }
 

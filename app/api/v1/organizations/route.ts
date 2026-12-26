@@ -16,7 +16,7 @@ export async function GET() {
     await requireSuperAdmin();
     await connectDB();
 
-    const orgs = await Organization.find().sort({ createdAt: -1 }).lean();
+    const orgs = await Organization.find().sort({ createdAt: -1, _id: -1 }).lean();
     const orgIds = orgs.map((o) => o._id);
     const centers = await Center.find({ organizationId: { $in: orgIds } }).lean();
     const ownerMemberships = await Membership.find({

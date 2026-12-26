@@ -1,10 +1,10 @@
-# Newgen LMS v1.0.0 — Architecture Note
+# Newgen LMS v1.1.0 — Architecture Note
 
 ## Overview
 Newgen LMS is a single modular Next.js 16 (App Router) application backed by MongoDB/Mongoose with strict TypeScript, Tailwind CSS v4, and shadcn/ui primitives. It serves five role experiences from one codebase and one MongoDB connection pool:
 
 - **Super Admin** (`platformRole: "super_admin"`): Platform-level organization onboarding, main center + first owner provisioning, account blocks, system settings, security controls, audit trail, and release notes. No routine access to individual student academic records.
-- **Center Owner / Branch Admin** (`organizationRole: "owner"` | `"branch_admin"`): Organization and flat center list management (`mainCenterId` designation, no recursive tree), staff/teacher/student lifecycle, center assignments, delegated staff grants, reports, and center-wide notices.
+- **Owner** manages centers, staff accounts and teacher assignments. **Branch Admin** sees the selected assigned branch and can manage its students, subjects and notices. Both have read-only class access.
 - **Teacher** (`centerAssignment.role: "teacher"`): Strict per-teacher academic isolation (`teacherOwnerId`). Manages own classes, subjects (shared catalog definition), enrollments, attendance sessions, assessments, marks, publication, class notices, and single-teacher student reports.
 - **Staff** (`centerAssignment.role: "staff"`): Zero implicit authority. Sees and mutates only explicitly delegated `staffGrants` (center, class, or assessment + exact allowed actions).
 - **Student** (`organizationRole: "student"` + `studentProfiles`): Sees only own enrolled classes, schedule, published marks, progress, attendance, notices, and profile. Optional per-class ranking shows only the student's own position.

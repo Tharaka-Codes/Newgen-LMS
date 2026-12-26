@@ -1,3 +1,4 @@
+import { academicWrite, scheduledInstant, localTimeAt } from "@/core/academic";
 import { connectDB, toObjectId } from "@/core/db";
 import { createRequestId, forbidden, notFound } from "@/core/errors";
 import { jsonError, jsonOk, parseJsonBody } from "@/core/http";
@@ -37,7 +38,7 @@ export async function GET(request: Request) {
         state: { $ne: "archived" },
       };
     } else if (ctx.activeRole === "staff") {
-      const grantedIds = await getStaffGrantedTargetIds(ctx, "assessment");
+      const grantedIds = await getStaffGrantedTargetIds(ctx, "assessment", url.searchParams.get("action") === "marks" ? "enter_marks" : undefined);
       filter._id = { $in: grantedIds };
     } else if (ctx.activeRole === "student") {
       if (!ctx.studentProfileId) return jsonOk({ assessments: [] }, 200, requestId);
@@ -50,17 +51,17 @@ export async function GET(request: Request) {
         .select("classId")
         .lean();
       filter.classId = { $in: enrollments.map((e) => e.classId) };
-      filter.state = { $in: ["scheduled", "published"] };
+      filter.state = { $ne: "archived" };
     } else if (!["owner", "branch_admin"].includes(ctx.activeRole)) {
       return jsonOk({ assessments: [] }, 200, requestId);
     }
 
     if (classId && /^[a-fA-F0-9]{24}$/.test(classId)) {
-      filter.classId = toObjectId(classId);
+      filter.$and = [{ classId: toObjectId(classId) }];
     }
 
     const assessments = await Assessment.find(filter)
-      .sort({ scheduledAt: -1, _id: -1 })
+      .sort({ createdAt: -1, _id: -1 })
       .lean();
 
     const classIds = Array.from(new Set(assessments.map((a) => a.classId.toString()))).map(toObjectId);
@@ -69,6 +70,9 @@ export async function GET(request: Request) {
       .lean();
     const classMap = new Map(classes.map((c) => [c._id.toString(), c]));
 
+    const staff = ctx.activeRole === "staff";
+    const marks = staff ? await getStaffGrantedTargetIds(ctx, "assessment", "enter_marks") : [];
+    const attendance = staff ? await getStaffGrantedTargetIds(ctx, "assessment", "attendance") : [];
     return jsonOk(
       {
         assessments: assessments.map((a) => ({
@@ -81,8 +85,13 @@ export async function GET(request: Request) {
           type: a.type,
           localDate: a.localDate,
           scheduledAt: a.scheduledAt,
+          localTime: localTimeAt(a.scheduledAt, ctx.centerTimezone),
+          marksOpen: a.scheduledAt.getTime() <= Date.now(),
+          canManage: ctx.activeRole === "teacher",
+          canMark: ctx.activeRole === "teacher" || marks.some(id => id.equals(a._id)),
+          canAttend: ctx.activeRole === "teacher" || attendance.some(id => id.equals(a._id)),
           maxMarks: a.maxMarks,
-          state: a.state,
+          state: ctx.activeRole === "student" && a.state !== "published" ? "scheduled" : a.state,
           publishedAt: a.publishedAt ?? null,
           revision: a.revision,
         })),
@@ -99,87 +108,89 @@ export async function POST(request: Request) {
   const requestId = createRequestId();
   try {
     const ctx = await requireCenterScope();
-    if (!["teacher", "owner", "branch_admin"].includes(ctx.activeRole)) {
+    if (ctx.activeRole !== "teacher") {
       throw forbidden("You cannot create tests or exams.");
     }
 
     await connectDB();
     const input = await parseJsonBody(request, assessmentInputSchema);
 
-    const cls = await ClassModel.findOne({
-      _id: toObjectId(input.classId),
-      organizationId: ctx.organizationObjectId,
-      centerId: ctx.centerObjectId,
-      status: "active",
-      ...(ctx.activeRole === "teacher" ? buildTeacherScopeFilter(ctx) : {}),
-    }).lean();
-    if (!cls) throw notFound("Class not found.");
+    return await academicWrite(async () => {
+      const cls = await ClassModel.findOne({
+        _id: toObjectId(input.classId),
+        organizationId: ctx.organizationObjectId,
+        centerId: ctx.centerObjectId,
+        status: "active",
+        ...(ctx.activeRole === "teacher" ? buildTeacherScopeFilter(ctx) : {}),
+      }).lean();
+      if (!cls) throw notFound("Class not found.");
 
-    const scheduledAt = new Date(`${input.localDate}T09:00:00.000Z`);
-    const created = await Assessment.create({
-      organizationId: cls.organizationId,
-      centerId: cls.centerId,
-      classId: cls._id,
-      teacherOwnerId: cls.teacherOwnerId, // Inherit immutable teacherOwnerId from parent class
-      title: input.title,
-      type: input.type,
-      slug: slugify(input.title, true),
-      scheduledAt,
-      localDate: input.localDate,
-      maxMarks: input.maxMarks,
-      state: "scheduled",
-      gradingScale: DEFAULT_GRADE_BANDS,
-      gradingPolicyVersion: 1,
-      createdBy: ctx.userObjectId,
-      revision: 1,
+      const scheduledAt = scheduledInstant(input.localDate, input.localTime, ctx.centerTimezone);
+      const created = await Assessment.create({
+        organizationId: cls.organizationId,
+        centerId: cls.centerId,
+        classId: cls._id,
+        teacherOwnerId: cls.teacherOwnerId, // Inherit immutable teacherOwnerId from parent class
+        title: input.title,
+        type: input.type,
+        slug: slugify(input.title, true),
+        scheduledAt,
+        localDate: input.localDate,
+        maxMarks: input.maxMarks,
+        state: "scheduled",
+        gradingScale: DEFAULT_GRADE_BANDS,
+        gradingPolicyVersion: 1,
+        createdBy: ctx.userObjectId,
+        revision: 1,
+      });
+
+      const enrollments = await Enrollment.find({
+        classId: cls._id,
+        teacherOwnerId: cls.teacherOwnerId,
+        status: "active",
+      })
+        .select("studentId")
+        .lean();
+
+      const sitting = await AssessmentSession.create({
+        organizationId: cls.organizationId,
+        centerId: cls.centerId,
+        classId: cls._id,
+        assessmentId: created._id,
+        teacherOwnerId: cls.teacherOwnerId,
+        attempt: 1,
+        label: "Main sitting",
+        startsAt: scheduledAt,
+        localDate: input.localDate,
+        maxMarks: input.maxMarks,
+        state: "scheduled",
+        rosterStudentIds: enrollments.map((e) => e.studentId),
+        revision: 1,
+      });
+
+      await recordAudit({
+        actorUserId: ctx.userObjectId,
+        actorRole: ctx.activeRole,
+        organizationId: ctx.organizationObjectId,
+        centerId: ctx.centerObjectId,
+        action: "assessment.create",
+        resourceType: "assessment",
+        resourceId: created._id.toString(),
+        outcome: "success",
+        requestId,
+      });
+
+      return jsonOk(
+        {
+          id: created._id.toString(),
+          slug: created.slug,
+          sessionId: sitting._id.toString(),
+          title: created.title,
+        },
+        201,
+        requestId
+      );
     });
-
-    const enrollments = await Enrollment.find({
-      classId: cls._id,
-      teacherOwnerId: cls.teacherOwnerId,
-      status: "active",
-    })
-      .select("studentId")
-      .lean();
-
-    const sitting = await AssessmentSession.create({
-      organizationId: cls.organizationId,
-      centerId: cls.centerId,
-      classId: cls._id,
-      assessmentId: created._id,
-      teacherOwnerId: cls.teacherOwnerId,
-      attempt: 1,
-      label: "Main sitting",
-      startsAt: scheduledAt,
-      localDate: input.localDate,
-      maxMarks: input.maxMarks,
-      state: "scheduled",
-      rosterStudentIds: enrollments.map((e) => e.studentId),
-      revision: 1,
-    });
-
-    await recordAudit({
-      actorUserId: ctx.userObjectId,
-      actorRole: ctx.activeRole,
-      organizationId: ctx.organizationObjectId,
-      centerId: ctx.centerObjectId,
-      action: "assessment.create",
-      resourceType: "assessment",
-      resourceId: created._id.toString(),
-      outcome: "success",
-      requestId,
-    });
-
-    return jsonOk(
-      {
-        id: created._id.toString(),
-        slug: created.slug,
-        sessionId: sitting._id.toString(),
-        title: created.title,
-      },
-      201,
-      requestId
-    );
   } catch (err) {
     return jsonError(err, requestId);
   }

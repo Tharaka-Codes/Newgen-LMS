@@ -1,24 +1,24 @@
-# Newgen LMS v1.0.0 — Access Matrix & Threat Model
+# Newgen LMS v1.1.0 — Access Matrix & Threat Model
 
 ## Role Access Matrix
 
 | Resource / Action | Super Admin | Owner | Branch Admin | Teacher | Staff (with grant) | Student |
 | --- | :---: | :---: | :---: | :---: | :---: | :---: |
 | Provision Organization + Main Center + Owner | Allow | Deny | Deny | Deny | Deny | Deny |
-| Manage Sub-Centers | Audit/View | Allow (own org) | Assigned only | Deny | Deny | Deny |
-| Manage Owners / Block Accounts | Allow | Staff/Teachers/Students in org | Assigned center only | Deny | Deny | Deny |
+| Manage sub-centers | View | Own organization | View assigned only | Deny | Deny | Deny |
+| Manage staff accounts | Deny | Own organization | View assigned only | Deny | Deny | Deny |
 | System Settings & Release Notes | Allow | Read version | Read version | Read version | Read version | Read version |
 | Audit Trail | Platform all | Org-scoped | Assigned center | Own actions only (limited) | Deny | Deny |
 | Subject Catalog (read name/code/grades) | Deny | Allow (org) | Allow (center) | Allow (center) | Assigned | Enrolled only |
 | Subject Create / Edit | Deny | Allow | Allow (center) | Create; edit own unused | Deny | Deny |
-| Classes CRUD | Deny | Allow (must set teacherOwnerId) | Assigned (must set teacherOwnerId) | **Own only** (`teacherOwnerId`) | Granted actions on assigned class | Enrolled read only |
-| Enrollments | Deny | Allow (oversight) | Assigned (oversight) | **Own classes only** | Granted only | Own active enrollments |
+| Classes | Deny | Read only | Read only | Own only | Assigned only | Enrolled only |
+| Edit enrollments | Deny | Deny | Deny | Own classes only | Deny | Deny |
 | Students Profile (global identity) | Deny | Org-managed | Assigned center | Create/manage enrolled; exact admission lookup | Granted only | Own profile read |
-| Attendance Sessions & Entries | Deny | Oversight only | Oversight only | **Own classes only** | Granted class only | Own records read |
+| Attendance | Deny | Read only | Read only | Own classes and tests | Exact attendance grant | Own finalized only |
 | Assessments & Sittings | Deny | Oversight only | Oversight only | **Own classes only** | Granted assessment only | Enrolled published/scheduled |
-| Marks Entry (draft/ready) | Deny | Oversight only | Oversight only | **Own classes only** | Granted assessment only | Deny |
-| Publish Marks | Deny | Audited oversight only | Audited oversight only | **Own classes only** | Deny (unless explicitly granted) | Deny |
-| Published Results & Analysis | Deny | Oversight aggregate | Oversight aggregate | **Own teacher records only** | Deny | **Own published only** |
+| Save draft marks after start | Deny | Deny | Deny | Own only | Exact marks grant | Deny |
+| Publish marks once | Deny | Deny | Deny | Own only | Deny | Deny |
+| Results | Deny | Current center | Current center | Own only | Assigned marks only | Own published only |
 | Class Rankings | Deny | Oversight | Oversight | Own class (optional) | Deny | Own position only (if enabled) |
 | Org / Center Announcements | Platform notice | Allow (org/center) | Allow (assigned center) | Deny | Deny | Read targeted |
 | Class Announcements | Deny | Oversight | Oversight | **Own classes only** | Deny | Read enrolled |

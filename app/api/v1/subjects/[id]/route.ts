@@ -46,6 +46,9 @@ export async function PATCH(
     }
 
     const input = await parseJsonBody(request, subjectInputSchema);
+    if (await ClassModel.exists({ subjectId: subject._id, status: "active", grade: { $nin: input.grades } })) {
+      throw conflict("Keep the grades used by active classes.");
+    }
     subject.name = input.name;
     subject.code = input.code.trim();
     subject.normalizedCode = normalizeCode(input.code);

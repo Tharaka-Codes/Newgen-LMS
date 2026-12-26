@@ -31,7 +31,7 @@ export async function GET(request: Request) {
 
     // Shared subject catalog returns ONLY name/code/grades/description — never other teachers' usage/counts
     const subjects = await Subject.find(filter)
-      .sort({ name: 1 })
+      .sort({ createdAt: -1, _id: -1 })
       .select("_id name code grades description status ownerTeacherId")
       .lean();
 

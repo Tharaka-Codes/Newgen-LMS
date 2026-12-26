@@ -1,5 +1,8 @@
 "use client";
 
+import { useListFilters } from "@/components/shared/useListFilters";
+
+import { ConfirmAction } from "@/components/shared/FormSheet";
 import * as React from "react";
 import { useSearchParams } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -32,13 +35,14 @@ export default function EvaluateMarksPage() {
     sp.get("assessmentId") || ""
   );
   const [draftEdits, setDraftEdits] = React.useState<Record<string, Partial<MarkRow>>>({});
+  const [confirming, setConfirming] = React.useState(false);
   const [saving, setSaving] = React.useState(false);
   const [publishing, setPublishing] = React.useState(false);
 
   const listQuery = useQuery({
-    queryKey: ["assessments"],
+    queryKey: ["assessments", "marks"],
     queryFn: async () => {
-      const res = await fetch("/api/v1/assessments");
+      const res = await fetch("/api/v1/assessments?action=marks");
       const json = await res.json();
       return (json.data?.assessments ?? []) as Array<{
         id: string;
@@ -58,6 +62,11 @@ export default function EvaluateMarksPage() {
   const detailQuery = useQuery({
     queryKey: ["assessment-detail", assessmentId],
     enabled: Boolean(assessmentId),
+    refetchOnWindowFocus: false,
+    refetchInterval: query => {
+      const test = query.state.data?.assessment;
+      return test?.canMarkLater ? 15000 : false;
+    },
     queryFn: async () => {
       const res = await fetch(`/api/v1/assessments/${encodeURIComponent(assessmentId)}`);
       if (!res.ok) throw new Error("Failed");
@@ -70,12 +79,23 @@ export default function EvaluateMarksPage() {
           maxMarks: number;
           state: string;
           sessionId: string | null;
+          canEdit: boolean;
+          canMarkLater: boolean;
+          canPublish: boolean;
+          canExport: boolean;
+          revision: number;
+          localDate: string;
+          localTime: string;
+          scheduledAt: string;
         };
         roster: MarkRow[];
       };
     },
   });
 
+  const test = detailQuery.data?.assessment;
+  const editable = test?.canEdit && test.state !== "published";
+  const dirty = Object.keys(draftEdits).length > 0;
   const rows: MarkRow[] = (detailQuery.data?.roster ?? []).map((r) => ({
     ...r,
     ...(draftEdits[r.studentId] ?? {}),
@@ -99,6 +119,7 @@ export default function EvaluateMarksPage() {
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
           assessmentId,
+          expectedRevision: test?.revision,
           assessmentSessionId: detailQuery.data?.assessment.sessionId ?? undefined,
           entries: rows.map((r) => ({
             studentId: r.studentId,
@@ -113,7 +134,9 @@ export default function EvaluateMarksPage() {
         toast.error(json?.error?.message || "Could not save marks.");
         return;
       }
-      toast.success("Marks saved");
+      toast.success("Draft saved");
+      setDraftEdits({});
+      await qc.invalidateQueries({ queryKey: ["assessments"] });
       await qc.invalidateQueries({ queryKey: ["assessment-detail", assessmentId] });
     } finally {
       setSaving(false);
@@ -126,6 +149,8 @@ export default function EvaluateMarksPage() {
     try {
       const res = await fetch(`/api/v1/assessments/${assessmentId}/publish`, {
         method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ expectedRevision: test?.revision }),
       });
       const json = await res.json();
       if (!res.ok) {
@@ -133,17 +158,25 @@ export default function EvaluateMarksPage() {
         return;
       }
       toast.success("Results published");
+      for (const key of ["students", "analysis", "student-analysis-self", "class-tests"]) {
+        void qc.invalidateQueries({ queryKey: [key] });
+      }
       await qc.invalidateQueries({ queryKey: ["assessment-detail", assessmentId] });
       await qc.invalidateQueries({ queryKey: ["assessments"] });
     } finally {
+      setConfirming(false);
       setPublishing(false);
     }
   }
 
+  const list = useListFilters(rows, "students", s => s.displayName + " " + s.admissionNumber, {
+    results: s => s.resultState,
+  });
+
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Enter marks"
+        title={test?.state === "published" ? "Results" : "Marks"}
         action={
           detailQuery.data?.assessment ? (
             <div className="flex flex-wrap items-center gap-2">
@@ -152,16 +185,16 @@ export default function EvaluateMarksPage() {
               >
                 {detailQuery.data.assessment.state}
               </StatusText>
-              <ActionButton intent="neutral" asChild>
+              {test?.canExport && <ActionButton intent="neutral" asChild>
                 <a href={`/api/v1/exports/marks?assessmentId=${assessmentId}`}>Export CSV</a>
-              </ActionButton>
+              </ActionButton>}
             </div>
           ) : undefined
         }
       />
 
       <div className="max-w-md">
-        <Select value={assessmentId} onValueChange={setAssessmentId}>
+        <Select disabled={saving || publishing} value={assessmentId} onValueChange={setAssessmentId}>
           <SelectTrigger className="h-12 w-full rounded-2xl border-input bg-card px-4 text-base">
             <SelectValue placeholder="Choose a test" />
           </SelectTrigger>
@@ -177,7 +210,11 @@ export default function EvaluateMarksPage() {
 
       {detailQuery.isLoading && <LoadingState rows={3} />}
 
-      {!detailQuery.isLoading && rows.length === 0 && (
+      {detailQuery.isError && <p role="alert">This test is unavailable.</p>}
+      {test?.state === "published" && <p>Published marks are locked.</p>}
+      {test?.canMarkLater && <p>Marks open on {test.localDate} at {test.localTime} (center time).</p>}
+      {!assessmentId && !listQuery.isLoading && <EmptyState title="No tests assigned" />}
+      {test && rows.length === 0 && (
         <EmptyState
           title="No students enrolled"
           description="Enroll students in this class before entering marks."
@@ -188,7 +225,8 @@ export default function EvaluateMarksPage() {
       {rows.length > 0 && (
         <>
           <div className="space-y-3">
-            {rows.map((r) => (
+            {list.controls}
+            {list.items.map((r) => (
               <div
                 key={r.studentId}
                 className="flex flex-col gap-3 rounded-[20px] border border-border bg-card p-4 sm:flex-row sm:items-center sm:justify-between"
@@ -197,7 +235,7 @@ export default function EvaluateMarksPage() {
                   <p className="text-[1.125rem] font-semibold text-foreground">{r.displayName}</p>
                   <p className="text-sm text-muted-foreground">#{r.admissionNumber}</p>
                 </div>
-                <div className="flex flex-wrap items-center gap-2">
+                <fieldset disabled={!editable || saving || publishing} className="flex flex-wrap items-center gap-2">
                   <input
                     type="number"
                     inputMode="decimal"
@@ -248,19 +286,23 @@ export default function EvaluateMarksPage() {
                   >
                     Excused
                   </button>
-                </div>
+                </fieldset>
               </div>
             ))}
           </div>
 
-          <div className="sticky bottom-20 lg:bottom-4 z-20 flex flex-wrap justify-end gap-3 rounded-[20px] border border-border bg-card/95 p-4 shadow-sm backdrop-blur">
-            <ActionButton intent="edit" loading={saving} onClick={saveDraft}>
+          {editable && <div className="sticky bottom-20 lg:bottom-4 z-20 flex flex-wrap justify-end gap-3 rounded-[20px] border border-border bg-card/95 p-4 shadow-sm backdrop-blur">
+            <ActionButton intent="edit" disabled={publishing} loading={saving} onClick={saveDraft}>
               Save draft
             </ActionButton>
-            <ActionButton intent="primary" loading={publishing} onClick={publishResults}>
+            {test?.canPublish && <ActionButton intent="primary" disabled={dirty || saving} loading={publishing} onClick={() => setConfirming(true)}>
               Publish results
-            </ActionButton>
-          </div>
+            </ActionButton>}
+            {dirty && <p>Save the draft first.</p>}
+          </div>}
+          <ConfirmAction open={confirming} onOpenChange={setConfirming} title="Publish results?"
+            description="Students will see their marks. You cannot change them after publishing."
+            onConfirm={publishResults} intent="primary" confirmLabel="Publish" loading={publishing} />
         </>
       )}
     </div>

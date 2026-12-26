@@ -1,8 +1,10 @@
 "use client";
 
+import { useListFilters } from "@/components/shared/useListFilters";
+
 import * as React from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useForm } from "react-hook-form";
+import { useWatch, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { toast } from "sonner";
 import type { z } from "zod";
@@ -51,7 +53,7 @@ export default function StaffPage() {
   });
 
   const canManage =
-    meQuery.isSuccess && ["owner", "branch_admin"].includes(meQuery.data.activeRole);
+    meQuery.isSuccess && meQuery.data.activeRole === "owner";
 
   const peopleQuery = useQuery({
     queryKey: ["people"],
@@ -75,8 +77,9 @@ export default function StaffPage() {
     resolver: zodResolver(personCreateSchema),
     defaultValues: { displayName: "", login: "", email: "", phone: "", role: "teacher", centerIds: [] },
   });
+  const fields = useWatch({ control: form.control });
 
-  const selectedCenters = form.watch("centerIds") || [];
+  const selectedCenters = fields.centerIds || [];
 
   function openCreate() {
     setEditing(null);
@@ -169,6 +172,10 @@ export default function StaffPage() {
     }
   }
 
+  const list = useListFilters(peopleQuery.data, "people", s => s.displayName + " " + s.login + " " + s.email + " " + s.phone, {
+    roles: s => s.roles, centers: s => s.centers.map(c => c.centerName),
+  });
+
   return (
     <div className="space-y-6">
       <PageHeader
@@ -182,14 +189,15 @@ export default function StaffPage() {
           ) : undefined
         }
       />
+      {list.controls}
 
       {peopleQuery.isLoading && <LoadingState />}
       {peopleQuery.data && peopleQuery.data.length === 0 && (
         <EmptyState title="No staff or teachers yet" />
       )}
-      {peopleQuery.data && peopleQuery.data.length > 0 && (
+      {peopleQuery.data && list.items.length > 0 && (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {peopleQuery.data.map((p) => {
+          {list.items.map((p) => {
             const isOwnerRow = p.roles.includes("owner");
             const isSelf = p.id === meQuery.data?.userId;
             return (
@@ -287,7 +295,7 @@ export default function StaffPage() {
             />
             <FieldWrapper id="person-role" label="Role">
               <Select
-                value={form.watch("role")}
+                value={fields.role}
                 onValueChange={(v) => form.setValue("role", v as PersonValues["role"])}
               >
                 <SelectTrigger className="h-12 w-full rounded-2xl border-input bg-card px-4 text-base">

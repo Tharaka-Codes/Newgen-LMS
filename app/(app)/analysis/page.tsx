@@ -1,5 +1,8 @@
 "use client";
 
+import { SubjectInsights } from "@/components/shared/SubjectInsights";
+import { useListFilters } from "@/components/shared/useListFilters";
+
 import * as React from "react";
 import { useSearchParams } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
@@ -30,6 +33,7 @@ export default function AnalysisPage() {
       if (!res.ok) throw new Error("Failed");
       const json = await res.json();
       return json.data as {
+        showInsights: boolean;
         student: { displayName: string; admissionNumber: string; grade: number } | null;
         overall: {
           earned: number;
@@ -49,6 +53,8 @@ export default function AnalysisPage() {
           id: string;
           title: string;
           classTitle: string;
+          subjectId: string;
+          subjectName: string;
           localDate: string;
           score: number | null;
           maxMarks: number;
@@ -58,6 +64,10 @@ export default function AnalysisPage() {
         }>;
       };
     },
+  });
+
+  const list = useListFilters(query.data?.results, "results", s => s.title + " " + s.localDate + " " + s.classTitle, {
+    subjects: s => s.subjectName, results: s => s.resultState,
   });
 
   if (query.isLoading) return <LoadingState rows={3} />;
@@ -72,7 +82,7 @@ export default function AnalysisPage() {
   }
 
   const { student, overall, attendance, results } = query.data;
-  const chartData = [...results]
+  const chartData = [...list.items]
     .reverse()
     .filter((r) => r.percentage !== null)
     .map((r) => ({
@@ -119,6 +129,8 @@ export default function AnalysisPage() {
         />
       </div>
 
+      {query.data.showInsights && <SubjectInsights results={results} absent={overall?.absentCount ?? 0} />}
+      {list.controls}
       {chartData.length > 0 && (
         <section className="rounded-[20px] border border-border bg-card p-5">
           <h2 className="mb-4 text-[1.25rem] font-semibold text-foreground">Score trend</h2>
@@ -152,7 +164,7 @@ export default function AnalysisPage() {
           />
         ) : (
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {results.map((r) => (
+            {list.items.map((r) => (
               <DataCard
                 key={r.id}
                 title={r.title}

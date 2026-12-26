@@ -1,3 +1,4 @@
+import { academicWrite, checkMarksWindow } from "@/core/academic";
 import { connectDB, isValidObjectId, toObjectId } from "@/core/db";
 import { conflict, createRequestId, forbidden, notFound, validationError } from "@/core/errors";
 import { jsonError, jsonOk, parseJsonBody } from "@/core/http";
@@ -29,117 +30,118 @@ export async function POST(
       Object.assign(filter, buildTeacherScopeFilter(ctx));
     }
 
-    const assessment = await Assessment.findOne(filter);
-    if (!assessment) throw notFound();
-
-    if (ctx.activeRole === "staff") {
-      const ok = await hasStaffGrant({
-        ctx,
-        targetType: "assessment",
-        targetId: assessment._id.toString(),
-        action: "enter_marks",
-      });
-      if (!ok) throw forbidden("You do not have permission to enter marks for this test.");
-    } else if (!["teacher", "owner", "branch_admin"].includes(ctx.activeRole)) {
-      throw forbidden();
-    }
-
     const input = await parseJsonBody(request, marksSaveSchema);
-    const sitting = await AssessmentSession.findOne({
-      assessmentId: assessment._id,
-      ...(input.assessmentSessionId ? { _id: toObjectId(input.assessmentSessionId) } : {}),
-    });
-    if (!sitting) throw notFound("Assessment sitting not found.");
+    return await academicWrite(async () => {
+      const assessment = await Assessment.findOne(filter);
+      if (!assessment) throw notFound();
 
-    if (
-      typeof input.expectedRevision === "number" &&
-      input.expectedRevision > 0 &&
-      sitting.revision !== input.expectedRevision
-    ) {
-      throw conflict("Marks were updated by someone else. Please reload and try again.");
-    }
-
-    // Verify ALL submitted studentIds belong to this exact class/teacher BEFORE committing any write (no partial writes!)
-    const activeEnrollments = await Enrollment.find({
-      classId: assessment.classId,
-      teacherOwnerId: assessment.teacherOwnerId,
-      status: "active",
-    })
-      .select("studentId")
-      .lean();
-    const allowedStudentIds = new Set(activeEnrollments.map((e) => e.studentId.toString()));
-
-    const fieldErrors: Record<string, string> = {};
-    for (let i = 0; i < input.entries.length; i++) {
-      const e = input.entries[i];
-      if (!allowedStudentIds.has(e.studentId)) {
-        throw forbidden("One or more students do not belong to this class.");
+      if (ctx.activeRole === "staff") {
+        const ok = await hasStaffGrant({
+          ctx,
+          targetType: "assessment",
+          targetId: assessment._id.toString(),
+          action: "enter_marks",
+        });
+        if (!ok) throw forbidden("You do not have permission to enter marks for this test.");
+      } else if (ctx.activeRole !== "teacher") {
+        throw forbidden();
       }
-      if (e.resultState === "scored") {
-        if (e.score === null || e.score === undefined || Number.isNaN(e.score)) {
-          fieldErrors[`entries.${i}.score`] = `Enter 0 to ${assessment.maxMarks}`;
-        } else if (e.score < 0 || e.score > assessment.maxMarks) {
-          fieldErrors[`entries.${i}.score`] = `Enter 0 to ${assessment.maxMarks}`;
+
+      checkMarksWindow(assessment);
+      if (input.assessmentId !== id || !input.entries.length || new Set(input.entries.map(e => e.studentId)).size !== input.entries.length) throw conflict("Check the selected test and students.");
+      const sitting = await AssessmentSession.findOne({
+        assessmentId: assessment._id,
+      }).sort({ attempt: -1 });
+      if (input.assessmentSessionId && input.assessmentSessionId !== String(sitting?._id)) throw conflict("Reload this test.");
+      if (!sitting) throw notFound("Assessment sitting not found.");
+
+      if (sitting.publishedAt || sitting.state === "published") throw conflict("Published marks are locked.");
+      if (sitting.revision !== input.expectedRevision) {
+        throw conflict("Marks were updated by someone else. Please reload and try again.");
+      }
+
+      // Verify ALL submitted studentIds belong to this exact class/teacher BEFORE committing any write (no partial writes!)
+      const activeEnrollments = await Enrollment.find({
+        classId: assessment.classId,
+        teacherOwnerId: assessment.teacherOwnerId,
+        status: "active",
+      })
+        .select("studentId")
+        .lean();
+      const allowedStudentIds = new Set(activeEnrollments.map((e) => e.studentId.toString()));
+
+      const fieldErrors: Record<string, string> = {};
+      for (let i = 0; i < input.entries.length; i++) {
+        const e = input.entries[i];
+        if (!allowedStudentIds.has(e.studentId)) {
+          throw forbidden("One or more students do not belong to this class.");
+        }
+        if (e.resultState === "scored") {
+          if (e.score === null || e.score === undefined || Number.isNaN(e.score)) {
+            fieldErrors[`entries.${i}.score`] = `Enter 0 to ${assessment.maxMarks}`;
+          } else if (e.score < 0 || e.score > assessment.maxMarks) {
+            fieldErrors[`entries.${i}.score`] = `Enter 0 to ${assessment.maxMarks}`;
+          }
         }
       }
-    }
-    if (Object.keys(fieldErrors).length > 0) {
-      throw validationError(fieldErrors);
-    }
+      if (Object.keys(fieldErrors).length > 0) {
+        throw validationError(fieldErrors);
+      }
 
-    for (const e of input.entries) {
-      const score = e.resultState === "scored" ? e.score : null;
-      const pct = computePercentage(score, assessment.maxMarks);
-      const gradeLabel = resolveGradeLabel(pct, assessment.gradingScale);
-      await Mark.updateOne(
-        {
-          assessmentSessionId: sitting._id,
-          studentId: toObjectId(e.studentId),
-        },
-        {
-          $set: {
-            organizationId: assessment.organizationId,
-            centerId: assessment.centerId,
-            teacherOwnerId: assessment.teacherOwnerId,
-            classId: assessment.classId,
-            assessmentId: assessment._id,
-            score,
-            resultState: e.resultState,
-            maxMarksSnapshot: assessment.maxMarks,
-            gradeLabelSnapshot: gradeLabel,
-            remarks: e.remarks ?? "",
-            enteredBy: ctx.userObjectId,
-            ...(input.correctionReason ? { correctionReason: input.correctionReason } : {}),
+      for (const e of input.entries) {
+        const score = e.resultState === "scored" ? e.score : null;
+        const pct = computePercentage(score, assessment.maxMarks);
+        const gradeLabel = resolveGradeLabel(pct, assessment.gradingScale);
+        await Mark.updateOne(
+          {
+            assessmentSessionId: sitting._id,
+            studentId: toObjectId(e.studentId),
           },
-          $inc: { revision: 1 },
-        },
-        { upsert: true }
-      );
-    }
+          {
+            $set: {
+              organizationId: assessment.organizationId,
+              centerId: assessment.centerId,
+              teacherOwnerId: assessment.teacherOwnerId,
+              classId: assessment.classId,
+              assessmentId: assessment._id,
+              score,
+              resultState: e.resultState,
+              maxMarksSnapshot: assessment.maxMarks,
+              gradeLabelSnapshot: gradeLabel,
+              remarks: e.remarks ?? "",
+              enteredBy: ctx.userObjectId,
+              ...(input.correctionReason ? { correctionReason: input.correctionReason } : {}),
+            },
+            $inc: { revision: 1 },
+          },
+          { upsert: true }
+        );
+      }
 
-    const nextState = assessment.state === "published" ? "published" : "draft";
-    sitting.state = nextState;
-    sitting.revision += 1;
-    await sitting.save();
+      const nextState = "draft";
+      sitting.state = nextState;
+      sitting.revision += 1;
+      await sitting.save();
 
-    assessment.state = nextState;
-    assessment.revision += 1;
-    await assessment.save();
+      assessment.state = nextState;
+      assessment.revision += 1;
+      await assessment.save();
 
-    await recordAudit({
-      actorUserId: ctx.userObjectId,
-      actorRole: ctx.activeRole,
-      organizationId: ctx.organizationObjectId,
-      centerId: ctx.centerObjectId,
-      action: "marks.save",
-      resourceType: "assessment",
-      resourceId: assessment._id.toString(),
-      outcome: "success",
-      requestId,
-      metadata: { count: input.entries.length, state: nextState },
+      await recordAudit({
+        actorUserId: ctx.userObjectId,
+        actorRole: ctx.activeRole,
+        organizationId: ctx.organizationObjectId,
+        centerId: ctx.centerObjectId,
+        action: "marks.save",
+        resourceType: "assessment",
+        resourceId: assessment._id.toString(),
+        outcome: "success",
+        requestId,
+        metadata: { count: input.entries.length, state: nextState },
+      });
+
+      return jsonOk({ saved: input.entries.length, revision: sitting.revision }, 200, requestId);
     });
-
-    return jsonOk({ saved: input.entries.length, revision: sitting.revision }, 200, requestId);
   } catch (err) {
     return jsonError(err, requestId);
   }

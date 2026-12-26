@@ -1,15 +1,17 @@
+import { connection } from "next/server";
 import { connectDB } from "@/core/db";
 import { createRequestId, forbidden, notFound } from "@/core/errors";
 import { jsonError, jsonOk } from "@/core/http";
 import { requireCenterScope } from "@/core/auth";
 import { normalizeAdmissionNumber } from "@/lib/format";
-import { StudentProfile, User } from "@/modules/users/models";
+import { CenterAssignment, StudentProfile, User } from "@/modules/users/models";
 
 /**
  * Exact admission number lookup for enrolling a known student without exposing
  * a center-wide student directory to teachers.
  */
 export async function GET(request: Request) {
+  await connection();
   const requestId = createRequestId();
   try {
     const ctx = await requireCenterScope();
@@ -23,6 +25,9 @@ export async function GET(request: Request) {
 
     await connectDB();
     const profile = await StudentProfile.findOne({
+      userId: { $in: await CenterAssignment.distinct("userId", {
+        organizationId: ctx.organizationObjectId, centerId: ctx.centerObjectId, role: "student", status: "active",
+      }) },
       organizationId: ctx.organizationObjectId,
       normalizedAdmissionNumber: normalizeAdmissionNumber(raw),
       status: "active",

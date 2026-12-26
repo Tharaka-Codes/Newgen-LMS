@@ -1,3 +1,4 @@
+import { academicWrite } from "@/core/academic";
 import { z } from "zod";
 import { connectDB, isValidObjectId, toObjectId } from "@/core/db";
 import { conflict, createRequestId, forbidden, notFound } from "@/core/errors";
@@ -7,7 +8,7 @@ import { requireCenterScope } from "@/core/auth";
 import { objectIdSchema } from "@/core/schemas";
 import { recordAudit } from "@/core/audit";
 import { Center } from "@/modules/organizations/models";
-import { CenterAssignment, Membership, User } from "@/modules/users/models";
+import { CenterAssignment, Membership, StaffGrant, User } from "@/modules/users/models";
 
 const updatePersonSchema = z.object({
   displayName: z.string().trim().min(2, "Enter full name").max(120),
@@ -24,48 +25,59 @@ export async function PATCH(
   const requestId = createRequestId();
   try {
     const ctx = await requireCenterScope();
-    if (!["owner", "branch_admin"].includes(ctx.activeRole)) {
+    if (ctx.activeRole !== "owner") {
       throw forbidden("Only administrators can edit people.");
     }
     const { id } = await context.params;
     if (!isValidObjectId(id)) throw notFound();
 
     await connectDB();
-    const targetUserId = toObjectId(id);
-    const membership = await Membership.findOne({
-      organizationId: ctx.organizationObjectId,
-      userId: targetUserId,
-    });
-    if (!membership) throw notFound();
-    if (membership.organizationRole === "owner" && ctx.activeRole !== "owner") {
-      throw forbidden("Only an owner can update an owner record.");
-    }
-
     const input = await parseJsonBody(request, updatePersonSchema);
-    const validCenters = await Center.find({
-      _id: { $in: input.centerIds.map(toObjectId) },
-      organizationId: ctx.organizationObjectId,
-      status: "active",
-    })
-      .select("_id")
-      .lean();
-    if (validCenters.length !== input.centerIds.length) {
-      throw forbidden("One or more selected centers are not in your organization.");
-    }
-
-    await User.updateOne(
-      { _id: targetUserId },
-      {
-        $set: {
-          displayName: input.displayName,
-          email: input.email || undefined,
-          phone: input.phone || undefined,
-        },
+    return await academicWrite(async () => {
+      const targetUserId = toObjectId(id);
+      const membership = await Membership.findOne({
+        organizationId: ctx.organizationObjectId,
+        userId: targetUserId,
+        status: "active",
+      });
+      if (!membership || membership.organizationRole === "student") throw notFound();
+      if (membership.organizationRole === "owner") {
+        throw forbidden("Only an owner can update an owner record.");
       }
-    );
 
-    // Replace non-owner center assignments for this membership
-    if (membership.organizationRole !== "owner") {
+      const validCenters = await Center.find({
+        _id: { $in: input.centerIds.map(toObjectId) },
+        organizationId: ctx.organizationObjectId,
+        status: "active",
+      })
+        .select("_id")
+        .lean();
+      if (validCenters.length !== input.centerIds.length) {
+        throw forbidden("One or more selected centers are not in your organization.");
+      }
+
+      const shared = await Membership.exists({ userId: targetUserId, organizationId: { $ne: ctx.organizationObjectId }, status: "active" });
+      if (shared) {
+        const account = await User.findById(targetUserId).lean();
+        if (!account || account.displayName !== input.displayName || (account.phone || "") !== (input.phone || "") || (account.email || "") !== (input.email || "")) {
+          throw conflict("This account is shared. Ask the user to update their profile.");
+        }
+      } else await User.updateOne(
+        { _id: targetUserId },
+        {
+          $set: {
+            displayName: input.displayName,
+            email: input.email || undefined,
+            phone: input.phone || undefined,
+          },
+        }
+      );
+
+      await StaffGrant.updateMany({
+        membershipId: membership._id, revokedAt: null,
+        ...(input.role === "staff" ? { centerId: { $nin: input.centerIds.map(toObjectId) } } : {}),
+      }, { $set: { revokedAt: new Date() } });
+      // Replace non-owner center assignments for this membership
       membership.organizationRole = input.role;
       await membership.save();
 
@@ -98,21 +110,21 @@ export async function PATCH(
           { upsert: true }
         );
       }
-    }
 
-    await recordAudit({
-      actorUserId: ctx.userObjectId,
-      actorRole: ctx.activeRole,
-      organizationId: ctx.organizationObjectId,
-      centerId: ctx.centerObjectId,
-      action: "person.update",
-      resourceType: "user",
-      resourceId: id,
-      outcome: "success",
-      requestId,
+      await recordAudit({
+        actorUserId: ctx.userObjectId,
+        actorRole: ctx.activeRole,
+        organizationId: ctx.organizationObjectId,
+        centerId: ctx.centerObjectId,
+        action: "person.update",
+        resourceType: "user",
+        resourceId: id,
+        outcome: "success",
+        requestId,
+      });
+
+      return jsonOk({ updated: true }, 200, requestId);
     });
-
-    return jsonOk({ updated: true }, 200, requestId);
   } catch (err) {
     return jsonError(err, requestId);
   }
@@ -126,7 +138,7 @@ export async function DELETE(
   try {
     assertTrustedOrigin(request);
     const ctx = await requireCenterScope();
-    if (!["owner", "branch_admin"].includes(ctx.activeRole)) {
+    if (ctx.activeRole !== "owner") {
       throw forbidden("Only administrators can remove people.");
     }
     const { id } = await context.params;
@@ -136,40 +148,44 @@ export async function DELETE(
     }
 
     await connectDB();
-    const targetUserId = toObjectId(id);
-    const membership = await Membership.findOne({
-      organizationId: ctx.organizationObjectId,
-      userId: targetUserId,
-    });
-    if (!membership) throw notFound();
-    if (membership.organizationRole === "owner") {
-      throw conflict("Organization owners cannot be removed here.");
-    }
-
-    membership.status = "left";
-    await membership.save();
-
-    await CenterAssignment.updateMany(
-      {
+    return await academicWrite(async () => {
+      const targetUserId = toObjectId(id);
+      const membership = await Membership.findOne({
         organizationId: ctx.organizationObjectId,
-        membershipId: membership._id,
-      },
-      { $set: { status: "revoked" } }
-    );
+        userId: targetUserId,
+        status: "active",
+      });
+      if (!membership || membership.organizationRole === "student") throw notFound();
+      if (membership.organizationRole === "owner") {
+        throw conflict("Organization owners cannot be removed here.");
+      }
 
-    await recordAudit({
-      actorUserId: ctx.userObjectId,
-      actorRole: ctx.activeRole,
-      organizationId: ctx.organizationObjectId,
-      centerId: ctx.centerObjectId,
-      action: "person.revoke",
-      resourceType: "user",
-      resourceId: id,
-      outcome: "success",
-      requestId,
+      await StaffGrant.updateMany({ membershipId: membership._id, revokedAt: null }, { $set: { revokedAt: new Date() } });
+      membership.status = "left";
+      await membership.save();
+
+      await CenterAssignment.updateMany(
+        {
+          organizationId: ctx.organizationObjectId,
+          membershipId: membership._id,
+        },
+        { $set: { status: "revoked" } }
+      );
+
+      await recordAudit({
+        actorUserId: ctx.userObjectId,
+        actorRole: ctx.activeRole,
+        organizationId: ctx.organizationObjectId,
+        centerId: ctx.centerObjectId,
+        action: "person.revoke",
+        resourceType: "user",
+        resourceId: id,
+        outcome: "success",
+        requestId,
+      });
+
+      return jsonOk({ deleted: true }, 200, requestId);
     });
-
-    return jsonOk({ deleted: true }, 200, requestId);
   } catch (err) {
     return jsonError(err, requestId);
   }

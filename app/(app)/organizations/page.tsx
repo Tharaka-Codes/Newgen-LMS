@@ -1,5 +1,7 @@
 "use client";
 
+import { useListFilters } from "@/components/shared/useListFilters";
+
 import * as React from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useForm } from "react-hook-form";
@@ -81,6 +83,10 @@ export default function OrganizationsPage() {
     }
   }
 
+  const list = useListFilters(query.data, "organizations", s => s.name + " " + s.slug + " " + s.ownerName + " " + s.ownerLogin, {
+    statuses: s => s.status, "owner statuses": s => s.ownerStatus,
+  });
+
   return (
     <div className="space-y-6">
       <PageHeader
@@ -98,6 +104,7 @@ export default function OrganizationsPage() {
           </ActionButton>
         }
       />
+      {list.controls}
 
       {query.isLoading && <LoadingState />}
       {query.isError && <ErrorState onRetry={() => query.refetch()} />}
@@ -114,9 +121,9 @@ export default function OrganizationsPage() {
         />
       )}
 
-      {query.data && query.data.length > 0 && (
+      {query.data && list.items.length > 0 && (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {query.data.map((org) => (
+          {list.items.map((org) => (
             <DataCard
               key={org.id}
               title={org.name}

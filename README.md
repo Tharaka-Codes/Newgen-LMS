@@ -1,3 +1,13 @@
+# Newgen LMS v1.2.0
+
+## Deployment checks
+
+- Use a MongoDB replica set or Atlas with transaction support. Standalone MongoDB cannot commit staff access, attendance or assessment writes. Configure the actual replica set name in the connection URI.
+- Set APP_URL to the exact public HTTPS origin. Verify the proxy forwards the browser origin and replaces untrusted client IP headers. Keep secrets outside git.
+- Before rollout, restore a backup into staging. Check that each student has an active center assignment. Check historical subject grades, test start times and published results. Existing tests retain their stored instants. Earlier versions used 09:00 UTC by default.
+- Verify branch scope, assignment and revocation with separate accounts. Save and publish a disposable assessment in staging. A second publication and edits after publication must fail. Do not seed a live database.
+- Run npm run lint, npm run typecheck, npm test and npm run build. Check production logs, alerting and rollback before directing live traffic.
+
 This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
 
 ## Getting Started

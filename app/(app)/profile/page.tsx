@@ -1,5 +1,7 @@
 "use client";
 
+import { useListFilters } from "@/components/shared/useListFilters";
+
 import * as React from "react";
 import Link from "next/link";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -97,8 +99,11 @@ export default function ProfilePage() {
     await qc.invalidateQueries({ queryKey: ["sessions"] });
   }
 
-  if (meQuery.isLoading) return <LoadingState rows={2} />;
+  const list = useListFilters(sessionsQuery.data, "devices", s => s.deviceLabel + " " + s.lastSeenAt, {
+    devices: s => s.isCurrent ? "This device" : "Other devices",
+  });
 
+  if (meQuery.isLoading) return <LoadingState rows={2} />;
   return (
     <div className="space-y-6">
       <PageHeader
@@ -151,8 +156,9 @@ export default function ProfilePage() {
             Sign out other devices
           </ActionButton>
         </div>
+        {list.controls}
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {(sessionsQuery.data ?? []).map((s) => (
+          {list.items.map((s) => (
             <DataCard
               key={s.id}
               title={s.deviceLabel}

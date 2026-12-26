@@ -11,6 +11,7 @@ import * as React from "react";
 import Link from "next/link";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { useListFilters } from "./useListFilters";
 import { ActionButton } from "@/components/shared/ActionButton";
 
 export type EventTone = "accent" | "success" | "warning" | "danger" | "info" | "neutral";
@@ -19,7 +20,8 @@ export interface CalendarEvent {
   id: string;
   title: string;
   /** Local date string YYYY-MM-DD (avoids timezone shifts) */
-  dateKey: string;
+  dateKey?: string;
+  weekday?: number;
   /** Optional clock time, displayed as-is (e.g. `15:30`). */
   time?: string;
   description?: string;
@@ -129,12 +131,22 @@ export function EventCalendar({
   );
   const weekdays = React.useMemo(() => weekdayNames(weekStartsOn), [weekStartsOn]);
 
+  const list = useListFilters(events, "events", event =>
+    [event.title, event.description, event.time, event.dateKey].join(" "), {
+      types: event => event.category ?? "Event",
+    });
   const grouped = React.useMemo(() => {
     const map = new Map<string, CalendarEvent[]>();
-    for (const event of events) {
-      const list = map.get(event.dateKey);
-      if (list) list.push(event);
-      else map.set(event.dateKey, [event]);
+    for (const event of list.items) {
+      const keys = event.weekday == null
+        ? [event.dateKey]
+        : days.filter(day => day.getDay() === event.weekday).map(toDateKey);
+      for (const key of keys) {
+        if (!key) continue;
+        const group = map.get(key);
+        if (group) group.push(event);
+        else map.set(key, [event]);
+      }
     }
     for (const list of map.values()) {
       list.sort(
@@ -144,7 +156,7 @@ export function EventCalendar({
       );
     }
     return map;
-  }, [events]);
+  }, [list.items, days]);
 
   const monthLabel = new Intl.DateTimeFormat("en-GB", {
     month: "long",
@@ -167,7 +179,7 @@ export function EventCalendar({
       )}
       aria-label="Schedule calendar"
     >
-      {/* Toolbar */}
+      <div className="mb-4">{list.controls}</div>
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2">
           <ActionButton
@@ -175,7 +187,7 @@ export function EventCalendar({
             intent="neutral"
             iconOnly
             aria-label="Previous month"
-            onClick={() => setVisibleMonth((m) => startOfMonth(addMonths(m, -1)))}
+            onClick={() => { const month = addMonths(visibleMonth, -1); setVisibleMonth(month); setSelected(month); }}
           >
             <ChevronLeft className="size-5" aria-hidden="true" />
           </ActionButton>
@@ -187,7 +199,7 @@ export function EventCalendar({
             intent="neutral"
             iconOnly
             aria-label="Next month"
-            onClick={() => setVisibleMonth((m) => startOfMonth(addMonths(m, 1)))}
+            onClick={() => { const month = addMonths(visibleMonth, 1); setVisibleMonth(month); setSelected(month); }}
           >
             <ChevronRight className="size-5" aria-hidden="true" />
           </ActionButton>
@@ -363,7 +375,7 @@ export function EventCalendar({
                       {entry.href && (
                         <div className="pt-2">
                           <Link
-                            href={entry.href}
+                            href={entry.weekday != null && entry.href.startsWith("/attendance?") ? entry.href + "&date=" + toDateKey(selected) : entry.href}
                             className="text-sm font-semibold text-primary hover:underline"
                           >
                             Open →

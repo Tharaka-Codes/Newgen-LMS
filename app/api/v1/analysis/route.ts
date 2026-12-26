@@ -1,16 +1,17 @@
+import { connection } from "next/server";
 import { connectDB, isValidObjectId, toObjectId } from "@/core/db";
 import { createRequestId, forbidden, notFound } from "@/core/errors";
 import { jsonError, jsonOk } from "@/core/http";
 import { buildTeacherScopeFilter, requireCenterScope } from "@/core/auth";
 import { Assessment, Mark } from "@/modules/assessments/models";
 import { AttendanceEntry, AttendanceSession } from "@/modules/attendance/models";
-import { ClassModel } from "@/modules/learning/models";
+import { ClassModel, Enrollment, Subject } from "@/modules/learning/models";
 import {
   computeAttendanceRate,
   computePercentage,
   computeWeightedOverall,
 } from "@/modules/reporting/calculations";
-import { StudentProfile, User } from "@/modules/users/models";
+import { CenterAssignment, StudentProfile, User } from "@/modules/users/models";
 
 /**
  * Single-student analysis endpoint with strict per-teacher isolation.
@@ -18,6 +19,7 @@ import { StudentProfile, User } from "@/modules/users/models";
  * - Teachers can ONLY see marks/attendance where teacherOwnerId === actor.userId!
  */
 export async function GET(request: Request) {
+  await connection();
   const requestId = createRequestId();
   try {
     const ctx = await requireCenterScope();
@@ -40,11 +42,16 @@ export async function GET(request: Request) {
     }
 
     const profile = await StudentProfile.findOne({
+      userId: { $in: await CenterAssignment.distinct("userId", {
+        organizationId: ctx.organizationObjectId, centerId: ctx.centerObjectId, role: "student", status: "active",
+      }) },
       _id: toObjectId(targetStudentId),
       organizationId: ctx.organizationObjectId,
     }).lean();
     if (!profile) throw notFound();
 
+    if (ctx.activeRole === "teacher" && String(profile.createdBy) !== ctx.userId &&
+        !await Enrollment.exists({ ...buildTeacherScopeFilter(ctx), studentId: profile._id, status: "active" })) throw notFound();
     const studentUser = await User.findById(profile.userId).select("displayName login").lean();
 
     const markFilter: Record<string, unknown> = {
@@ -68,7 +75,7 @@ export async function GET(request: Request) {
     }
 
     const [marks, entries] = await Promise.all([
-      Mark.find(markFilter).sort({ publishedAt: -1 }).lean(),
+      Mark.find(markFilter).sort({ publishedAt: -1, _id: -1 }).lean(),
       AttendanceEntry.find(attendanceFilter).lean(),
     ]);
 
@@ -89,8 +96,16 @@ export async function GET(request: Request) {
 
     const [assessments, classes] = await Promise.all([
       Assessment.find({ _id: { $in: assessmentIds } }).select("title type localDate").lean(),
-      ClassModel.find({ _id: { $in: classIds } }).select("title").lean(),
+      ClassModel.find({
+        _id: { $in: classIds }, organizationId: ctx.organizationObjectId, centerId: ctx.centerObjectId,
+        ...(ctx.activeRole === "teacher" ? buildTeacherScopeFilter(ctx) : {}),
+      }).select("title subjectId").lean(),
     ]);
+    const subjects = await Subject.find({
+      _id: { $in: classes.map(c => c.subjectId) },
+      organizationId: ctx.organizationObjectId, centerId: ctx.centerObjectId,
+    }).select("name").lean();
+    const names = new Map(subjects.map(subject => [String(subject._id), subject.name]));
     const assessmentMap = new Map(assessments.map((a) => [a._id.toString(), a]));
     const classMap = new Map(classes.map((c) => [c._id.toString(), c]));
 
@@ -113,6 +128,7 @@ export async function GET(request: Request) {
 
     return jsonOk(
       {
+        showInsights: ctx.activeRole === "teacher",
         student: {
           id: profile._id.toString(),
           displayName: studentUser?.displayName ?? "Student",
@@ -132,6 +148,8 @@ export async function GET(request: Request) {
             assessmentId: m.assessmentId.toString(),
             title: a?.title ?? "Assessment",
             type: a?.type ?? "test",
+            subjectId: String(c?.subjectId ?? m.classId),
+            subjectName: names.get(String(c?.subjectId)) ?? c?.title ?? "Unknown subject",
             classTitle: c?.title ?? "Class",
             localDate: a?.localDate ?? "",
             score: m.score,

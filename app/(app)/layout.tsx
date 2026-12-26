@@ -17,7 +17,7 @@ async function AuthenticatedLayout({ children }: { children: React.ReactNode }) 
 
   return (
     <WorkspaceShell
-      key={ctx.userId}
+      key={`${ctx.userId}:${ctx.centerId}:${ctx.activeRole}`}
       user={{
         userId: ctx.userId,
         login: ctx.login,

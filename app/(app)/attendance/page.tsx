@@ -1,5 +1,7 @@
 "use client";
 
+import { useListFilters } from "@/components/shared/useListFilters";
+
 import * as React from "react";
 import { useSearchParams } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -57,13 +59,15 @@ export default function AttendancePage() {
   const sp = useSearchParams();
   const qc = useQueryClient();
 
+  const examId = sp.get("assessmentId");
   const [selectedClassId, setSelectedClassId] = React.useState(sp.get("classId") || "");
-  const [localDate, setLocalDate] = React.useState(toLocalDateKey());
+  const [localDate, setLocalDate] = React.useState(sp.get("date") || toLocalDateKey());
   const [draftEdits, setDraftEdits] = React.useState<Record<string, AttStatus>>({});
   const [saving, setSaving] = React.useState(false);
   const [confirmFinalizeOpen, setConfirmFinalizeOpen] = React.useState(false);
 
   const classesQuery = useQuery({
+    enabled: !examId,
     queryKey: ["classes-picker"],
     queryFn: async () => {
       const res = await fetch("/api/v1/classes");
@@ -72,7 +76,7 @@ export default function AttendancePage() {
     },
   });
 
-  const classId = selectedClassId || classesQuery.data?.[0]?.id || "";
+  const classId = examId || selectedClassId || classesQuery.data?.[0]?.id || "";
   const setClassId = (id: string) => {
     setSelectedClassId(id);
     setDraftEdits({});
@@ -88,11 +92,12 @@ export default function AttendancePage() {
     enabled: Boolean(classId),
     queryFn: async () => {
       const res = await fetch(
-        `/api/v1/attendance?classId=${encodeURIComponent(classId)}&localDate=${encodeURIComponent(localDate)}`
+        `/api/v1/attendance?${examId ? "assessmentId" : "classId"}=${encodeURIComponent(classId)}&localDate=${encodeURIComponent(localDate)}`
       );
       if (!res.ok) throw new Error("Failed");
       const json = await res.json();
       return json.data as {
+        localDate: string;
         session: { id: string; state: string; revision: number } | null;
         roster: RosterRow[];
         isScheduledDay: boolean;
@@ -135,7 +140,7 @@ export default function AttendancePage() {
     if (!canEdit) return;
     setDraftEdits((prev) => {
       const next = { ...prev };
-      for (const r of rows) {
+      for (const r of list.items) {
         if (r.status === "unmarked") next[r.studentId] = "present";
       }
       return next;
@@ -150,9 +155,9 @@ export default function AttendancePage() {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
-          targetType: "class",
+          targetType: examId ? "assessment_session" : "class",
           targetId: classId,
-          localDate,
+          localDate: attQuery.data?.localDate ?? localDate,
           occurrenceKey: localDate,
           state,
           expectedRevision: attQuery.data?.session?.revision,
@@ -185,6 +190,10 @@ export default function AttendancePage() {
   const presentCount = rows.filter((r) => r.status === "present").length;
   const absentCount = rows.filter((r) => r.status === "absent").length;
 
+  const list = useListFilters(rows, "students", s => s.displayName + " " + s.admissionNumber, {
+    statuses: s => s.status,
+  });
+
   return (
     <div className="space-y-6">
       <PageHeader
@@ -199,7 +208,7 @@ export default function AttendancePage() {
         }
       />
 
-      <div className="grid gap-3 sm:grid-cols-2 max-w-2xl">
+      {!examId && <div className="grid gap-3 sm:grid-cols-2 max-w-2xl">
         <Select value={classId} onValueChange={setClassId}>
           <SelectTrigger className="h-12 w-full rounded-2xl border-input bg-card px-4 text-base">
             <SelectValue placeholder="Choose a class" />
@@ -219,10 +228,10 @@ export default function AttendancePage() {
           onChange={(e) => handleDateChange(e.target.value)}
           className="h-12 rounded-2xl border border-input bg-card px-4 text-base"
         />
-      </div>
+      </div>}
 
       {/* Quick-pick recent scheduled class dates */}
-      {recentDates.length > 0 && (
+      {!examId && recentDates.length > 0 && (
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-sm font-medium text-muted-foreground">
             Class days:
@@ -253,7 +262,7 @@ export default function AttendancePage() {
           role="status"
           className="rounded-2xl border border-primary/30 bg-primary-soft px-4 py-3 text-base font-medium text-foreground"
         >
-          Attendance for <strong>{formatLocalDate(localDate)}</strong> has already been finalized and locked. It cannot be changed.
+          Attendance for <strong>{formatLocalDate(attQuery.data?.localDate ?? localDate)}</strong> has already been finalized and locked. It cannot be changed.
         </div>
       )}
 
@@ -266,21 +275,22 @@ export default function AttendancePage() {
         </div>
       )}
 
-      {!attQuery.isLoading && !isLocked && !isFutureDate && !isScheduledDay && classId && (
+      {attQuery.isError && <p role="alert">Attendance is unavailable for this selection.</p>}
+      {attQuery.isSuccess && !isLocked && !isFutureDate && !isScheduledDay && classId && (
         <div
           role="alert"
           className="rounded-2xl border border-warning/40 bg-warning-soft px-4 py-3 text-base font-medium text-foreground"
         >
-          This class is not scheduled on <strong>{formatLocalDate(localDate)}</strong>. Pick one of the scheduled class days above to mark attendance.
+          This class is not scheduled on <strong>{formatLocalDate(attQuery.data?.localDate ?? localDate)}</strong>. Pick one of the scheduled class days above to mark attendance.
         </div>
       )}
 
       {attQuery.isLoading && <LoadingState rows={3} />}
 
-      {!attQuery.isLoading && rows.length === 0 && (
+      {!attQuery.isError && !attQuery.isLoading && rows.length === 0 && (
         <EmptyState
           title="No students on this roster"
-          description="Enroll students in this class to take attendance."
+          description="Check the class and date, or ask the teacher to check enrollment."
           imageSrc="/images/lms/empty-checklist.png"
         />
       )}
@@ -295,13 +305,14 @@ export default function AttendancePage() {
             </div>
             {canEdit && (
               <ActionButton intent="neutral" onClick={markAllUnmarkedPresent}>
-                Mark all present
+                {list.active ? "Mark shown present" : "Mark all present"}
               </ActionButton>
             )}
           </div>
 
           <div className="space-y-3">
-            {rows.map((r) => (
+            {list.controls}
+            {list.items.map((r) => (
               <div
                 key={r.studentId}
                 className="flex flex-col gap-3 rounded-[20px] border border-border bg-card p-4 sm:flex-row sm:items-center sm:justify-between"
@@ -366,7 +377,7 @@ export default function AttendancePage() {
           if (!saving) setConfirmFinalizeOpen(v);
         }}
         title="Finalize attendance?"
-        description={`Once finalized for ${formatLocalDate(localDate)}, attendance is locked and cannot be changed again.`}
+        description={`Once finalized for ${formatLocalDate(attQuery.data?.localDate ?? localDate)}, attendance is locked and cannot be changed again.`}
         confirmLabel="Yes, finalize"
         intent="primary"
         loading={saving}

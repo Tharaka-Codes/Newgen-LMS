@@ -88,7 +88,8 @@ export async function getAvailableCenters(userId: Types.ObjectId): Promise<Autho
     const org = orgMap.get(a.organizationId.toString());
     const center = centerMap.get(a.centerId.toString());
     const membership = membershipMap.get(a.membershipId.toString());
-    if (!org || !center || !membership) continue;
+    if (!org || !center || !membership || !a.userId.equals(userId) ||
+        !center.organizationId.equals(org._id) || !membership.organizationId.equals(org._id)) continue;
     const key = `${center._id.toString()}:${a.role}`;
     if (seen.has(key)) continue;
     seen.add(key);
@@ -179,6 +180,7 @@ export async function getOptionalAuthContext(): Promise<AuthContext | null> {
   }
 
   const availableCenters = await getAvailableCenters(user._id);
+  if (!availableCenters.length) return null;
   const selected =
     availableCenters.find(
       (c) =>

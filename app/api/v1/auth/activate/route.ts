@@ -38,7 +38,7 @@ export async function POST(request: Request) {
         expiresAt: { $gt: now },
       },
       { $set: { usedAt: now } },
-      { new: true }
+      { returnDocument: "after" }
     );
 
     if (!consumed) {

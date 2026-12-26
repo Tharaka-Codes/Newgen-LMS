@@ -92,7 +92,6 @@ export const classInputSchema = z.object({
   term: z.string().trim().min(1).max(60).default("2026 Term 1"),
   room: z.string().trim().max(60).optional().or(z.literal("")),
   rankingsEnabled: z.boolean().default(false),
-  teacherOwnerId: objectIdSchema.optional(), // Admin-only when creating classes
   schedule: z.array(scheduleSlotSchema).default([]),
 });
 
@@ -109,14 +108,15 @@ export const assessmentInputSchema = z.object({
   classId: objectIdSchema,
   title: z.string().trim().min(2, "Enter test title").max(140),
   type: z.enum(["quiz", "test", "exam", "paper", "assignment"]).default("test"),
-  localDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Choose a valid date"),
+  localDate: z.iso.date("Choose a valid date"),
+  localTime: z.iso.time({ precision: -1, message: "Choose a start time" }),
   maxMarks: z.coerce.number().min(1, "Enter a positive maximum").max(1000),
 });
 
 export const attendanceSaveSchema = z.object({
   targetType: z.enum(["class", "assessment_session"]),
   targetId: objectIdSchema,
-  localDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  localDate: z.iso.date(),
   occurrenceKey: z.string().trim().min(1).max(64).default("main"),
   state: z.enum(["draft", "finalized"]).default("draft"),
   expectedRevision: z.coerce.number().int().min(0).optional(),
@@ -169,4 +169,14 @@ export const personCreateSchema = z.object({
   phone: z.string().trim().max(30).optional().or(z.literal("")),
   role: z.enum(["branch_admin", "teacher", "staff"]),
   centerIds: z.array(objectIdSchema).min(1, "Select at least one center"),
+});
+
+export const delegationSchema = z.object({
+  targetType: z.enum(["class", "assessment"]),
+  targetId: objectIdSchema,
+  userId: objectIdSchema,
+  attendance: z.boolean(),
+  marks: z.boolean(),
+}).strict().refine(value => value.targetType === "assessment" || !value.marks, {
+  message: "Assign marks on a test.", path: ["marks"],
 });

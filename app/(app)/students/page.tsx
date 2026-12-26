@@ -1,5 +1,8 @@
 "use client";
 
+import { formatPercent } from "@/lib/format";
+import { useListFilters } from "@/components/shared/useListFilters";
+
 import * as React from "react";
 import Link from "next/link";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -23,11 +26,11 @@ interface StudentRow {
   admissionNumber: string;
   grade: number;
   status: string;
+  overall: number | null;
 }
 
 export default function StudentsPage() {
   const qc = useQueryClient();
-  const [search, setSearch] = React.useState("");
   const [open, setOpen] = React.useState(false);
   const [setupInfo, setSetupInfo] = React.useState<{
     login: string;
@@ -35,9 +38,9 @@ export default function StudentsPage() {
   } | null>(null);
 
   const query = useQuery({
-    queryKey: ["students", search],
+    queryKey: ["students"],
     queryFn: async () => {
-      const res = await fetch(`/api/v1/students?q=${encodeURIComponent(search)}`);
+      const res = await fetch("/api/v1/students");
       if (!res.ok) throw new Error("Failed");
       const json = await res.json();
       return json.data.students as StudentRow[];
@@ -73,6 +76,10 @@ export default function StudentsPage() {
     await qc.invalidateQueries({ queryKey: ["students"] });
   }
 
+  const list = useListFilters(query.data, "students", s => s.displayName + " " + s.admissionNumber + " " + s.login, {
+    grades: s => "Grade " + s.grade, scores: s => s.overall == null ? "No marks" : s.overall >= 75 ? "75% and up" : s.overall >= 50 ? "50% to under 75%" : "Under 50%",
+  });
+
   return (
     <div className="space-y-6">
       <PageHeader
@@ -89,16 +96,7 @@ export default function StudentsPage() {
           </ActionButton>
         }
       />
-
-      <div className="max-w-md">
-        <TextField
-          id="search-students"
-          label="Search students"
-          placeholder="Name or admission number"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-        />
-      </div>
+      {list.controls}
 
       {query.isLoading && <LoadingState />}
       {query.isError && <ErrorState onRetry={() => query.refetch()} />}
@@ -115,18 +113,18 @@ export default function StudentsPage() {
         />
       )}
 
-      {query.data && query.data.length > 0 && (
+      {query.data && list.items.length > 0 && (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {query.data.map((s) => (
+          {list.items.map((s) => (
             <DataCard
               key={s.id}
               title={s.displayName}
               meta={`#${s.admissionNumber} • Grade ${s.grade}`}
-              status={
-                <StatusText tone={s.status === "active" ? "success" : "neutral"}>
-                  {s.status}
-                </StatusText>
-              }
+              highlight={<span className="flex items-baseline gap-2">
+                <span className="text-3xl font-bold tabular-nums text-primary">{formatPercent(s.overall)}</span>
+                <span className="text-muted-foreground">Overall</span>
+              </span>}
+              status={s.status !== "active" && <StatusText tone="neutral">{s.status}</StatusText>}
               actions={
                 <ActionButton intent="neutral" asChild>
                   <Link href={`/analysis?studentId=${s.id}`}>Report</Link>

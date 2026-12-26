@@ -17,7 +17,7 @@ export function assertTrustedOrigin(request: Request): void {
     try {
       const parsed = new URL(candidate).origin;
       if (parsed === allowedOrigin) return true;
-      if (host) {
+      if (host && !isProduction()) {
         const httpMatch = parsed === `http://${host}`;
         const httpsMatch = parsed === `https://${host}`;
         if (httpMatch || httpsMatch) return true;
@@ -48,6 +48,7 @@ export function assertTrustedOrigin(request: Request): void {
   // Non-browser API tests or CLI requests without Origin/Referer are allowed in non-production
   // when Sec-Fetch-Site is absent.
   const secFetchSite = request.headers.get("sec-fetch-site");
+  if (isProduction() && secFetchSite !== "same-origin") throw forbidden("Missing trusted origin.");
   if (secFetchSite && secFetchSite !== "same-origin" && secFetchSite !== "none") {
     throw forbidden("Cross-site request rejected.");
   }

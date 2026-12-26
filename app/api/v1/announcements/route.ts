@@ -1,3 +1,4 @@
+import { listQuery } from "@/core/list-query";
 import { connectDB, toObjectId } from "@/core/db";
 import { createRequestId, forbidden, notFound } from "@/core/errors";
 import { jsonError, jsonOk, parseJsonBody } from "@/core/http";
@@ -7,7 +8,7 @@ import { recordAudit } from "@/core/audit";
 import { ClassModel, Enrollment } from "@/modules/learning/models";
 import { Announcement } from "@/modules/notices/models";
 
-export async function GET() {
+export async function GET(request: Request) {
   const requestId = createRequestId();
   try {
     const ctx = await requireAuth();
@@ -60,19 +61,21 @@ export async function GET() {
       orClauses = [{ scope: "platform" }];
     }
 
-    const items = await Announcement.find({ $or: orClauses })
-      .sort({ publishedAt: -1 })
-      .limit(50)
+    const { match, skip, size } = listQuery(request, ["title","body"], "scope");
+    const items = await Announcement.find({ $and: [{ $or: orClauses }, match] })
+      .sort({ createdAt: -1, _id: -1 })
+      .skip(skip).limit(size + 1)
       .lean();
 
     return jsonOk(
       {
-        announcements: items.map((a) => {
+        more: items.length > size,
+        announcements: items.slice(0, size).map((a) => {
           const canManage =
             (a.scope === "platform" && ctx.platformRole === "super_admin") ||
             (a.organizationId?.toString() === ctx.organizationId &&
               (ctx.activeRole === "owner" ||
-                (ctx.activeRole === "branch_admin" &&
+                (ctx.activeRole === "branch_admin" && a.scope !== "organization" &&
                   a.centerId?.toString() === ctx.centerId) ||
                 (ctx.activeRole === "teacher" &&
                   a.scope === "class" &&
@@ -115,10 +118,12 @@ export async function POST(request: Request) {
       organizationId = null;
       centerId = null;
     } else if (input.scope === "organization" || input.scope === "center") {
+      if (input.scope === "organization" && ctx.activeRole !== "owner") throw forbidden();
       if (!["owner", "branch_admin"].includes(ctx.activeRole)) {
         throw forbidden("Only center administrators can post center-wide notices.");
       }
     } else if (input.scope === "class") {
+      if (ctx.activeRole !== "teacher") throw forbidden();
       if (!input.classId) throw notFound("Choose a class for this notice.");
       const cls = await ClassModel.findOne({
         _id: toObjectId(input.classId),

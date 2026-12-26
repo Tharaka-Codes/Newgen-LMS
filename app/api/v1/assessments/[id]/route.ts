@@ -1,5 +1,6 @@
+import { academicWrite, scheduledInstant, localTimeAt } from "@/core/academic";
 import { connectDB, isValidObjectId, toObjectId } from "@/core/db";
-import { createRequestId, forbidden, notFound } from "@/core/errors";
+import { createRequestId, forbidden, notFound, conflict } from "@/core/errors";
 import { assertTrustedOrigin } from "@/core/csrf";
 import { jsonError, jsonOk, parseJsonBody } from "@/core/http";
 import { buildTeacherScopeFilter, hasStaffGrant, requireCenterScope } from "@/core/auth";
@@ -35,7 +36,7 @@ async function findAuthorizedAssessment(
       ctx,
       targetType: "assessment",
       targetId: assessment._id.toString(),
-      action: "view",
+      action: "enter_marks",
     });
     if (!allowed) return null;
   }
@@ -92,7 +93,7 @@ export async function GET(
             classTitle: cls?.title ?? "Class",
             localDate: assessment.localDate,
             maxMarks: assessment.maxMarks,
-            state: assessment.state,
+            state: assessment.state === "published" ? "published" : "scheduled",
             publishedAt: assessment.publishedAt ?? null,
           },
           ownResult: ownMark
@@ -119,7 +120,7 @@ export async function GET(
 
     const studentIds = enrollments.map((e) => e.studentId);
     const [profiles, marks] = await Promise.all([
-      StudentProfile.find({ _id: { $in: studentIds } }).lean(),
+      StudentProfile.find({ _id: { $in: studentIds } }).sort({ createdAt: -1, _id: -1 }).lean(),
       sitting
         ? Mark.find({
             assessmentSessionId: sitting._id,
@@ -148,14 +149,19 @@ export async function GET(
           remarks: m?.remarks ?? "",
           publishedAt: m?.publishedAt ?? null,
         };
-      })
-      .sort((a, b) => a.displayName.localeCompare(b.displayName));
+      });
 
     return jsonOk(
       {
         assessment: {
           id: assessment._id.toString(),
           slug: assessment.slug,
+          canPublish: ctx.activeRole === "teacher",
+          canExport: ctx.activeRole !== "staff",
+          canMarkLater: ["teacher", "staff"].includes(ctx.activeRole) && !assessment.publishedAt && assessment.scheduledAt.getTime() > Date.now(),
+          canEdit: ["teacher", "staff"].includes(ctx.activeRole) && !assessment.publishedAt && assessment.scheduledAt.getTime() <= Date.now(),
+          scheduledAt: assessment.scheduledAt,
+          localTime: localTimeAt(assessment.scheduledAt, ctx.centerTimezone),
           sessionId: sitting?._id.toString() ?? null,
           title: assessment.title,
           type: assessment.type,
@@ -165,7 +171,7 @@ export async function GET(
           maxMarks: assessment.maxMarks,
           state: assessment.state,
           publishedAt: assessment.publishedAt ?? null,
-          revision: assessment.revision,
+          revision: sitting?.revision,
         },
         roster,
       },
@@ -184,45 +190,54 @@ export async function PATCH(
   const requestId = createRequestId();
   try {
     const ctx = await requireCenterScope();
-    if (!["teacher", "owner", "branch_admin"].includes(ctx.activeRole)) throw forbidden();
+    if (ctx.activeRole !== "teacher") throw forbidden();
     const { id } = await context.params;
     await connectDB();
-    const assessment = await findAuthorizedAssessment(ctx, id);
-    if (!assessment) throw notFound();
-
     const input = await parseJsonBody(request, assessmentInputSchema);
-    await Assessment.updateOne(
-      {
-        _id: assessment._id,
+    return await academicWrite(async () => {
+      const assessment = await findAuthorizedAssessment(ctx, id);
+      if (!assessment) throw notFound();
+
+      if (assessment.publishedAt || assessment.state === "published") throw conflict("Published results are locked.");
+      if (input.classId !== String(assessment.classId)) throw conflict("The class cannot be changed.");
+      if (assessment.state !== "scheduled") throw conflict("This test already has marks.");
+      const scheduledAt = scheduledInstant(input.localDate, input.localTime, ctx.centerTimezone);
+      await AssessmentSession.updateMany({ assessmentId: assessment._id }, {
+        $set: { startsAt: scheduledAt, localDate: input.localDate, maxMarks: input.maxMarks }, $inc: { revision: 1 }
+      });
+      await Assessment.updateOne(
+        {
+          _id: assessment._id,
+          organizationId: ctx.organizationObjectId,
+          centerId: ctx.centerObjectId,
+          ...(ctx.activeRole === "teacher" ? { teacherOwnerId: ctx.userObjectId } : {}),
+        },
+        {
+          $set: {
+            title: input.title,
+            type: input.type,
+            localDate: input.localDate,
+            scheduledAt,
+            maxMarks: input.maxMarks,
+          },
+          $inc: { revision: 1 },
+        }
+      );
+
+      await recordAudit({
+        actorUserId: ctx.userObjectId,
+        actorRole: ctx.activeRole,
         organizationId: ctx.organizationObjectId,
         centerId: ctx.centerObjectId,
-        ...(ctx.activeRole === "teacher" ? { teacherOwnerId: ctx.userObjectId } : {}),
-      },
-      {
-        $set: {
-          title: input.title,
-          type: input.type,
-          localDate: input.localDate,
-          scheduledAt: new Date(`${input.localDate}T09:00:00.000Z`),
-          maxMarks: input.maxMarks,
-        },
-        $inc: { revision: 1 },
-      }
-    );
+        action: "assessment.update",
+        resourceType: "assessment",
+        resourceId: assessment._id.toString(),
+        outcome: "success",
+        requestId,
+      });
 
-    await recordAudit({
-      actorUserId: ctx.userObjectId,
-      actorRole: ctx.activeRole,
-      organizationId: ctx.organizationObjectId,
-      centerId: ctx.centerObjectId,
-      action: "assessment.update",
-      resourceType: "assessment",
-      resourceId: assessment._id.toString(),
-      outcome: "success",
-      requestId,
+      return jsonOk({ updated: true }, 200, requestId);
     });
-
-    return jsonOk({ updated: true }, 200, requestId);
   } catch (err) {
     return jsonError(err, requestId);
   }
@@ -236,35 +251,38 @@ export async function DELETE(
   try {
     assertTrustedOrigin(request);
     const ctx = await requireCenterScope();
-    if (!["teacher", "owner", "branch_admin"].includes(ctx.activeRole)) throw forbidden();
+    if (ctx.activeRole !== "teacher") throw forbidden();
     const { id } = await context.params;
     await connectDB();
-    const assessment = await findAuthorizedAssessment(ctx, id);
-    if (!assessment) throw notFound();
+    return await academicWrite(async () => {
+      const assessment = await findAuthorizedAssessment(ctx, id);
+      if (!assessment) throw notFound();
+      if (assessment.publishedAt || assessment.state === "published") throw conflict("Published results are locked.");
 
-    await Assessment.updateOne(
-      {
-        _id: assessment._id,
+      await Assessment.updateOne(
+        {
+          _id: assessment._id,
+          organizationId: ctx.organizationObjectId,
+          centerId: ctx.centerObjectId,
+          ...(ctx.activeRole === "teacher" ? { teacherOwnerId: ctx.userObjectId } : {}),
+        },
+        { $set: { state: "archived" }, $inc: { revision: 1 } }
+      );
+
+      await recordAudit({
+        actorUserId: ctx.userObjectId,
+        actorRole: ctx.activeRole,
         organizationId: ctx.organizationObjectId,
         centerId: ctx.centerObjectId,
-        ...(ctx.activeRole === "teacher" ? { teacherOwnerId: ctx.userObjectId } : {}),
-      },
-      { $set: { state: "archived" }, $inc: { revision: 1 } }
-    );
+        action: "assessment.archive",
+        resourceType: "assessment",
+        resourceId: assessment._id.toString(),
+        outcome: "success",
+        requestId,
+      });
 
-    await recordAudit({
-      actorUserId: ctx.userObjectId,
-      actorRole: ctx.activeRole,
-      organizationId: ctx.organizationObjectId,
-      centerId: ctx.centerObjectId,
-      action: "assessment.archive",
-      resourceType: "assessment",
-      resourceId: assessment._id.toString(),
-      outcome: "success",
-      requestId,
+      return jsonOk({ deleted: true }, 200, requestId);
     });
-
-    return jsonOk({ deleted: true }, 200, requestId);
   } catch (err) {
     return jsonError(err, requestId);
   }

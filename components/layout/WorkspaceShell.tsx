@@ -71,7 +71,8 @@ function getNavItems(role: ActiveRole): NavItem[] {
   if (role === "owner" || role === "branch_admin") {
     return [
       { label: "Home", href: "/dashboard", icon: Home, mobilePrimary: true },
-      { label: "Centers", href: "/centers", icon: Building2, mobilePrimary: true },
+      role === "owner" ? { label: "Centers", href: "/centers", icon: Building2, mobilePrimary: true } : { label: "Tests", href: "/exams", icon: FileSpreadsheet, mobilePrimary: true },
+      { label: "Calendar", href: "/calendar", icon: CalendarDays },
       { label: "People", href: "/staff", icon: Users, mobilePrimary: true },
       { label: "Subjects", href: "/subjects", icon: BookOpen },
       { label: "Classes", href: "/classes", icon: LayoutGrid },
@@ -100,6 +101,8 @@ function getNavItems(role: ActiveRole): NavItem[] {
       { label: "Home", href: "/dashboard", icon: Home, mobilePrimary: true },
       { label: "Classes", href: "/classes", icon: LayoutGrid, mobilePrimary: true },
       { label: "Attendance", href: "/attendance", icon: CheckSquare, mobilePrimary: true },
+      { label: "Calendar", href: "/calendar", icon: CalendarDays },
+      { label: "Tests", href: "/exams", icon: FileSpreadsheet },
       { label: "Marks", href: "/evaluate-marks", icon: FileSpreadsheet },
       { label: "Profile", href: "/profile", icon: User },
     ];
@@ -109,6 +112,7 @@ function getNavItems(role: ActiveRole): NavItem[] {
     { label: "Home", href: "/dashboard", icon: Home, mobilePrimary: true },
     { label: "Classes", href: "/classes", icon: LayoutGrid, mobilePrimary: true },
     { label: "Marks", href: "/marks", icon: BarChart3, mobilePrimary: true },
+    { label: "Calendar", href: "/calendar", icon: CalendarDays },
     { label: "Progress", href: "/analysis", icon: ClipboardList },
     { label: "Notices", href: "/announcements", icon: Bell },
     { label: "Profile", href: "/profile", icon: User },
@@ -131,6 +135,9 @@ export function WorkspaceShell({
   const [signingOut, setSigningOut] = React.useState(false);
 
   const navItems = React.useMemo(() => getNavItems(user.activeRole), [user.activeRole]);
+  const allowedPage = navItems.some(item => pathname === item.href || pathname.startsWith(item.href + "/"))
+    || (pathname === "/analysis" && ["teacher", "owner", "branch_admin"].includes(user.activeRole))
+    || (["/evaluate-marks", "/exams"].includes(pathname) && ["owner", "branch_admin"].includes(user.activeRole));
   const mobilePrimary = navItems.filter((i) => i.mobilePrimary).slice(0, 3);
   const roleLabel: Record<ActiveRole, string> = {
     super_admin: "Super Admin",
@@ -297,7 +304,10 @@ export function WorkspaceShell({
         </header>
 
         <main className="flex-1 w-full max-w-7xl mx-auto px-4 py-5 pb-28 sm:px-6 lg:px-8 lg:py-8 lg:pb-10">
-          {children}
+          {allowedPage ? children : <section className="space-y-4">
+            <h1>This page is unavailable for your account.</h1>
+            <Link href="/dashboard" className="underline">Go home</Link>
+          </section>}
         </main>
 
         {/* Desktop footer */}

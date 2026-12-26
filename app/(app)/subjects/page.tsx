@@ -1,8 +1,10 @@
 "use client";
 
+import { useListFilters } from "@/components/shared/useListFilters";
+
 import * as React from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useForm } from "react-hook-form";
+import { useWatch, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { toast } from "sonner";
 import type { z } from "zod";
@@ -27,16 +29,15 @@ const ALL_GRADES = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13];
 
 export default function SubjectsPage() {
   const qc = useQueryClient();
-  const [search, setSearch] = React.useState("");
   const [open, setOpen] = React.useState(false);
   const [editing, setEditing] = React.useState<SubjectRow | null>(null);
   const [deleting, setDeleting] = React.useState<SubjectRow | null>(null);
   const [isDeleting, setIsDeleting] = React.useState(false);
 
   const query = useQuery({
-    queryKey: ["subjects", search],
+    queryKey: ["subjects"],
     queryFn: async () => {
-      const res = await fetch(`/api/v1/subjects?q=${encodeURIComponent(search)}`);
+      const res = await fetch("/api/v1/subjects");
       if (!res.ok) throw new Error("Failed");
       const json = await res.json();
       return json.data.subjects as SubjectRow[];
@@ -47,8 +48,9 @@ export default function SubjectsPage() {
     resolver: zodResolver(subjectInputSchema),
     defaultValues: { name: "", code: "", grades: [10, 11], description: "" },
   });
+  const fields = useWatch({ control: form.control });
 
-  const selectedGrades = (form.watch("grades") as number[]) || [];
+  const selectedGrades = (fields.grades as number[]) || [];
 
   function openCreate() {
     setEditing(null);
@@ -110,6 +112,10 @@ export default function SubjectsPage() {
     }
   }
 
+  const list = useListFilters(query.data, "subjects", s => s.name + " " + s.code + " " + s.description, {
+    grades: s => s.grades.map(g => "Grade " + g),
+  });
+
   return (
     <div className="space-y-6">
       <PageHeader
@@ -120,46 +126,20 @@ export default function SubjectsPage() {
           </ActionButton>
         }
       />
-
-      <div className="max-w-md">
-        <TextField
-          id="search-subjects"
-          label="Search subjects"
-          placeholder="Name or code"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-        />
-      </div>
+      {list.controls}
 
       {query.isLoading && <LoadingState />}
       {query.isError && <ErrorState onRetry={() => query.refetch()} />}
 
       {query.data && query.data.length === 0 && (
         <EmptyState
-          title={search ? "No matching subjects" : "No subjects yet"}
-          description={
-            search
-              ? "Try a different search or clear your filter."
-              : "Add your first subject to start creating classes."
-          }
-          imageSrc="/images/lms/empty-books.png"
-          action={
-            search ? (
-              <ActionButton intent="neutral" onClick={() => setSearch("")}>
-                Clear filters
-              </ActionButton>
-            ) : (
-              <ActionButton intent="primary" onClick={openCreate}>
-                Add subject
-              </ActionButton>
-            )
-          }
+          title="No subjects yet"
         />
       )}
 
-      {query.data && query.data.length > 0 && (
+      {query.data && list.items.length > 0 && (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {query.data.map((s) => (
+          {list.items.map((s) => (
             <DataCard
               key={s.id}
               title={s.name}

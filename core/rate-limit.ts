@@ -49,7 +49,7 @@ export async function enforceRateLimit(options: {
       $inc: { count: 1 },
       $setOnInsert: { windowStart, expiresAt },
     },
-    { upsert: true, new: true }
+    { upsert: true, returnDocument: "after" }
   ).lean();
 
   if (doc && doc.count > options.limit) {

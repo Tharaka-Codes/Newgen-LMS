@@ -1,3 +1,4 @@
+import { connection } from "next/server";
 import { connectDB, isValidObjectId, toObjectId } from "@/core/db";
 import { forbidden, notFound } from "@/core/errors";
 import { csvResponse, jsonError } from "@/core/http";
@@ -8,6 +9,7 @@ import { computePercentage } from "@/modules/reporting/calculations";
 import { StudentProfile, User } from "@/modules/users/models";
 
 export async function GET(request: Request) {
+  await connection();
   try {
     const ctx = await requireCenterScope();
     if (!["teacher", "owner", "branch_admin"].includes(ctx.activeRole)) {

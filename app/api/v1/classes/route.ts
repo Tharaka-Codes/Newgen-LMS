@@ -1,5 +1,5 @@
 import { connectDB, toObjectId } from "@/core/db";
-import { createRequestId, forbidden, notFound } from "@/core/errors";
+import { createRequestId, forbidden, notFound, validationError } from "@/core/errors";
 import { jsonError, jsonOk, parseJsonBody } from "@/core/http";
 import {
   buildTeacherScopeFilter,
@@ -10,7 +10,7 @@ import { classInputSchema } from "@/core/schemas";
 import { recordAudit } from "@/core/audit";
 import { slugify } from "@/lib/format";
 import { ClassModel, Enrollment, Subject } from "@/modules/learning/models";
-import { CenterAssignment } from "@/modules/users/models";
+import { User } from "@/modules/users/models";
 
 export async function GET(request: Request) {
   const requestId = createRequestId();
@@ -61,12 +61,13 @@ export async function GET(request: Request) {
     }
 
     const classes = await ClassModel.find(scopeFilter)
-      .sort({ grade: 1, title: 1 })
+      .sort({ createdAt: -1, _id: -1 })
       .lean();
 
     const classIds = classes.map((c) => c._id);
     const subjectIds = Array.from(new Set(classes.map((c) => c.subjectId.toString()))).map(toObjectId);
-    const [subjects, counts] = await Promise.all([
+    const [teachers, subjects, counts] = await Promise.all([
+      User.find({ _id: { $in: classes.map(c => c.teacherOwnerId) } }).select("displayName").lean(),
       Subject.find({ _id: { $in: subjectIds } }).select("_id name code").lean(),
       Enrollment.aggregate([
         {
@@ -80,6 +81,7 @@ export async function GET(request: Request) {
       ]),
     ]);
 
+    const teacherMap = new Map(teachers.map(t => [String(t._id), t.displayName]));
     const subjectMap = new Map(subjects.map((s) => [s._id.toString(), s]));
     const countMap = new Map(counts.map((c: { _id: { toString(): string }; count: number }) => [c._id.toString(), c.count]));
 
@@ -89,6 +91,7 @@ export async function GET(request: Request) {
           id: c._id.toString(),
           slug: c.slug,
           title: c.title,
+          teacherName: teacherMap.get(String(c.teacherOwnerId)) ?? "Teacher",
           subjectId: c.subjectId.toString(),
           subjectName: subjectMap.get(c.subjectId.toString())?.name ?? "Subject",
           grade: c.grade,
@@ -112,7 +115,7 @@ export async function POST(request: Request) {
   const requestId = createRequestId();
   try {
     const ctx = await requireCenterScope();
-    if (!["teacher", "owner", "branch_admin"].includes(ctx.activeRole)) {
+    if (ctx.activeRole !== "teacher") {
       throw forbidden("You cannot create classes.");
     }
 
@@ -127,25 +130,12 @@ export async function POST(request: Request) {
       status: "active",
     }).lean();
     if (!subject) throw notFound("Subject not found in this center.");
-
-    // Derive teacherOwnerId strictly server-side for teachers
-    let teacherOwnerId = ctx.userObjectId;
-    if (["owner", "branch_admin"].includes(ctx.activeRole)) {
-      if (!input.teacherOwnerId) {
-        throw forbidden("Select a valid teacher for this class.");
-      }
-      const teacherAssignment = await CenterAssignment.findOne({
-        organizationId: ctx.organizationObjectId,
-        centerId: ctx.centerObjectId,
-        userId: toObjectId(input.teacherOwnerId),
-        role: "teacher",
-        status: "active",
-      }).lean();
-      if (!teacherAssignment) {
-        throw notFound("Selected teacher is not assigned to this center.");
-      }
-      teacherOwnerId = teacherAssignment.userId;
+    if (!subject.grades.includes(input.grade)) {
+      const message = `${subject.name} is not available for Grade ${input.grade}.`;
+      throw validationError({ grade: message }, message);
     }
+
+    const teacherOwnerId = ctx.userObjectId;
 
     const created = await ClassModel.create({
       organizationId: ctx.organizationObjectId,

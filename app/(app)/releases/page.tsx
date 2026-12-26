@@ -1,7 +1,9 @@
 "use client";
 
+import { usePagedList } from "@/components/shared/usePagedList";
+
 import * as React from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { toast } from "sonner";
@@ -20,24 +22,13 @@ export default function ReleasesPage() {
   const qc = useQueryClient();
   const [open, setOpen] = React.useState(false);
 
-  const query = useQuery({
-    queryKey: ["releases"],
-    queryFn: async () => {
-      const res = await fetch("/api/v1/releases");
-      const json = await res.json();
-      return json.data as {
-        currentVersion: string;
-        buildRef: string;
-        releases: Array<{
+  const query = usePagedList<{
           id: string;
           version: string;
           buildRef: string;
           notes: string;
           state: string;
-        }>;
-      };
-    },
-  });
+        }>("releases", "releases", "releases", "statuses", ["draft","published"]);
 
   const form = useForm<ReleaseValues>({
     resolver: zodResolver(releaseInputSchema),
@@ -72,10 +63,11 @@ export default function ReleasesPage() {
           </ActionButton>
         }
       />
+      {query.controls}
       {query.isLoading && <LoadingState rows={2} />}
       {query.data && (
         <div className="grid gap-4 sm:grid-cols-2">
-          {query.data.releases.map((r) => (
+          {query.data.map((r) => (
             <DataCard
               key={r.id}
               title={`v${r.version}`}

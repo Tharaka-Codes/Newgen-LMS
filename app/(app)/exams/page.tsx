@@ -1,9 +1,12 @@
 "use client";
 
+import { useListFilters } from "@/components/shared/useListFilters";
+
+import { AssignStaff } from "@/components/shared/AssignStaff";
 import * as React from "react";
 import Link from "next/link";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useForm } from "react-hook-form";
+import { useWatch, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { toast } from "sonner";
 import type { z } from "zod";
@@ -32,6 +35,11 @@ interface AssessmentRow {
   title: string;
   type: string;
   localDate: string;
+  localTime: string;
+  canMark: boolean;
+  canAttend: boolean;
+  canManage: boolean;
+  marksOpen: boolean;
   maxMarks: number;
   state: string;
 }
@@ -53,7 +61,13 @@ export default function ExamsPage() {
     },
   });
 
+  const me = useQuery({
+    queryKey: ["me"],
+    queryFn: async () => (await (await fetch("/api/v1/auth/me")).json()).data as { activeRole: string; centerTimezone: string },
+  });
+  const teacher = me.data?.activeRole === "teacher";
   const classesQuery = useQuery({
+    enabled: teacher,
     queryKey: ["classes-picker"],
     queryFn: async () => {
       const res = await fetch("/api/v1/classes");
@@ -69,10 +83,12 @@ export default function ExamsPage() {
       classId: "",
       title: "",
       type: "test",
-      localDate: toLocalDateKey(),
+      localDate: toLocalDateKey(new Date(), me.data?.centerTimezone),
+      localTime: "09:00",
       maxMarks: 100,
     },
   });
+  const fields = useWatch({ control: form.control });
 
   function openCreate() {
     setEditing(null);
@@ -80,7 +96,8 @@ export default function ExamsPage() {
       classId: classesQuery.data?.[0]?.id ?? "",
       title: "",
       type: "test",
-      localDate: toLocalDateKey(),
+      localDate: toLocalDateKey(new Date(), me.data?.centerTimezone),
+      localTime: "09:00",
       maxMarks: 100,
     });
     setOpen(true);
@@ -93,6 +110,7 @@ export default function ExamsPage() {
       title: a.title,
       type: a.type as AssessmentFormValues["type"],
       localDate: a.localDate,
+      localTime: a.localTime,
       maxMarks: a.maxMarks,
     });
     setOpen(true);
@@ -136,16 +154,21 @@ export default function ExamsPage() {
   const toneForState = (s: string) =>
     s === "published" ? "success" : s === "draft" || s === "ready" ? "warning" : "neutral";
 
+  const list = useListFilters(query.data, "tests and exams", s => s.title + " " + s.localDate + " " + s.localTime, {
+    classes: s => s.classTitle, types: s => s.type, statuses: s => s.state,
+  });
+
   return (
     <div className="space-y-6">
       <PageHeader
         title="Tests & Exams"
         action={
-          <ActionButton intent="primary" onClick={openCreate}>
+          teacher && <ActionButton intent="primary" onClick={openCreate}>
             Add test
           </ActionButton>
         }
       />
+      {list.controls}
 
       {query.isLoading && <LoadingState />}
       {query.isError && <ErrorState onRetry={() => query.refetch()} />}
@@ -153,38 +176,44 @@ export default function ExamsPage() {
       {query.data && query.data.length === 0 && (
         <EmptyState
           title="No tests yet"
-          description="Schedule a quiz, test, or exam to enter and publish marks."
+          description={teacher ? "Schedule a quiz, test, or exam." : "Tests will appear here when assigned."}
           imageSrc="/images/lms/empty-checklist.png"
           action={
-            <ActionButton intent="primary" onClick={openCreate}>
+            teacher && <ActionButton intent="primary" onClick={openCreate}>
               Add test
             </ActionButton>
           }
         />
       )}
 
-      {query.data && query.data.length > 0 && (
+      {query.data && list.items.length > 0 && (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {query.data.map((a) => (
+          {list.items.map((a) => (
             <DataCard
               key={a.id}
               title={a.title}
-              meta={`${a.classTitle} • ${a.localDate}`}
+              meta={`${a.classTitle} • ${a.localDate} · ${a.localTime}`}
               highlight={`Max ${a.maxMarks} marks`}
               status={<StatusText tone={toneForState(a.state)}>{a.state}</StatusText>}
               actions={
                 <>
-                  <ActionButton intent="primary" asChild>
+                  {a.canMark && <ActionButton intent="primary" asChild>
                     <Link href={`/evaluate-marks?assessmentId=${a.id}`}>
-                      {a.state === "published" ? "Results" : "Enter marks"}
+                      {a.state === "published" ? "Results" : a.marksOpen ? "Enter marks" : "View test"}
                     </Link>
-                  </ActionButton>
+                  </ActionButton>}
+                  {a.canAttend && <ActionButton intent="neutral" asChild>
+                    <Link href={`/attendance?assessmentId=${a.id}`}>Attendance</Link>
+                  </ActionButton>}
+                  {a.canManage && <AssignStaff type="assessment" id={a.id} title={a.title} />}
+                  {a.canManage && a.state !== "published" && <>
+                  {a.state === "scheduled" &&
                   <ActionButton intent="edit" onClick={() => openEdit(a)}>
                     Edit
-                  </ActionButton>
+                  </ActionButton>}
                   <ActionButton intent="destructive" onClick={() => setDeleting(a)}>
                     Delete
-                  </ActionButton>
+                  </ActionButton></>}
                 </>
               }
             />
@@ -219,7 +248,8 @@ export default function ExamsPage() {
             error={form.formState.errors.classId?.message}
           >
             <Select
-              value={form.watch("classId")}
+              disabled={!!editing}
+              value={fields.classId}
               onValueChange={(v) => form.setValue("classId", v, { shouldValidate: true })}
             >
               <SelectTrigger id="test-class" className="h-12 w-full rounded-2xl border-input bg-card px-4 text-base">
@@ -246,7 +276,7 @@ export default function ExamsPage() {
 
           <FieldWrapper id="test-type" label="Type">
             <Select
-              value={form.watch("type")}
+              value={fields.type}
               onValueChange={(v) =>
                 form.setValue("type", v as AssessmentFormValues["type"])
               }
@@ -273,6 +303,8 @@ export default function ExamsPage() {
               error={form.formState.errors.localDate?.message}
               {...form.register("localDate")}
             />
+            <TextField id="test-time" type="time" label="Start time" required
+              error={form.formState.errors.localTime?.message} {...form.register("localTime")} />
             <TextField
               id="test-max"
               type="number"

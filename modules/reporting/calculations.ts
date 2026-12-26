@@ -83,3 +83,36 @@ export function computeRankings<T extends { studentId: string; score: number }>(
   }
   return ranked;
 }
+
+type SubjectResult = {
+  subjectId: string;
+  subjectName: string;
+  title: string;
+  score: number | null;
+  maxMarks: number;
+  resultState: string;
+};
+
+/** Newest published result first. Never infer a topic or a score from an absence. */
+export function subjectInsights(results: SubjectResult[]) {
+  const groups = new Map<string, SubjectResult[]>();
+  for (const result of results) {
+    if (result.resultState !== "scored" || computePercentage(result.score, result.maxMarks) === null) continue;
+    const rows = groups.get(result.subjectId) ?? [];
+    rows.push(result);
+    groups.set(result.subjectId, rows);
+  }
+  return Array.from(groups, ([subjectId, scores]) => {
+    const { percentage, scoredCount } = computeWeightedOverall(scores);
+    const lowest = scores.reduce((a, b) =>
+      computePercentage(a.score, a.maxMarks)! <= computePercentage(b.score, b.maxMarks)! ? a : b);
+    const latest = scores[0];
+    const previous = scores[1];
+    const change = previous ? computePercentage(latest.score, latest.maxMarks)! -
+      computePercentage(previous.score, previous.maxMarks)! : null;
+    return {
+      subjectId, name: latest.subjectName, percentage: percentage!, scoredCount, change,
+      review: { title: lowest.title, score: lowest.score, maxMarks: lowest.maxMarks },
+    };
+  }).sort((a,b) => b.percentage - a.percentage || a.name.localeCompare(b.name));
+}

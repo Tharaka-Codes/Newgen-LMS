@@ -106,6 +106,7 @@ export async function POST(request: Request) {
     );
 
     const centers = user.platformRole === "super_admin" ? [] : await getAvailableCenters(user._id);
+    if (user.platformRole !== "super_admin" && centers.length === 0) throw forbidden("No active center is assigned to this account.");
     const defaultCenter = centers[0] ?? null;
 
     const { rawToken } = await createSession({

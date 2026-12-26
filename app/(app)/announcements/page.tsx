@@ -1,8 +1,10 @@
 "use client";
 
+import { usePagedList } from "@/components/shared/usePagedList";
+
 import * as React from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useForm } from "react-hook-form";
+import { useWatch, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { toast } from "sonner";
 import type { z } from "zod";
@@ -12,7 +14,7 @@ import { ActionButton } from "@/components/shared/ActionButton";
 import { DataCard, PageHeader, StatusText } from "@/components/shared/DataCard";
 import { ConfirmAction, FormSheet } from "@/components/shared/FormSheet";
 import { FieldWrapper, TextField } from "@/components/shared/TextField";
-import { EmptyState, LoadingState } from "@/components/shared/StateBlocks";
+import { LoadingState } from "@/components/shared/StateBlocks";
 import {
   Select,
   SelectContent,
@@ -67,14 +69,7 @@ export default function AnnouncementsPage() {
     },
   });
 
-  const query = useQuery({
-    queryKey: ["announcements"],
-    queryFn: async () => {
-      const res = await fetch("/api/v1/announcements");
-      const json = await res.json();
-      return (json.data?.announcements ?? []) as NoticeRow[];
-    },
-  });
+  const query = usePagedList<NoticeRow>("announcements", "announcements", "notices", "audiences", ["class","center","organization","platform"]);
 
   const defaultScope: NoticeValues["scope"] =
     role === "super_admin"
@@ -87,6 +82,7 @@ export default function AnnouncementsPage() {
     resolver: zodResolver(announcementInputSchema),
     defaultValues: { scope: defaultScope, title: "", body: "", audience: ["all"] },
   });
+  const fields = useWatch({ control: form.control });
 
   function openCreate() {
     setEditing(null);
@@ -178,11 +174,9 @@ export default function AnnouncementsPage() {
           ) : undefined
         }
       />
+      {query.controls}
 
       {query.isLoading && <LoadingState rows={3} />}
-      {query.data && query.data.length === 0 && (
-        <EmptyState title="No notices yet" description="Announcements will appear here." />
-      )}
       {query.data && query.data.length > 0 && (
         <div className="grid gap-4 sm:grid-cols-2">
           {query.data.map((n) => (
@@ -232,7 +226,7 @@ export default function AnnouncementsPage() {
           {isTeacher && !editing && (
             <FieldWrapper id="notice-class" label="Class" required>
               <Select
-                value={form.watch("classId") ?? ""}
+                value={fields.classId ?? ""}
                 onValueChange={(v) => form.setValue("classId", v)}
               >
                 <SelectTrigger className="h-12 w-full rounded-2xl border-input bg-card px-4 text-base">

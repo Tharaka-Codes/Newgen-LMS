@@ -1,5 +1,5 @@
 import { connectDB, isValidObjectId, toObjectId } from "@/core/db";
-import { createRequestId, forbidden, notFound } from "@/core/errors";
+import { createRequestId, forbidden, notFound, validationError } from "@/core/errors";
 import { assertTrustedOrigin } from "@/core/csrf";
 import { jsonError, jsonOk, parseJsonBody } from "@/core/http";
 import { buildTeacherScopeFilter, hasStaffGrant, requireCenterScope } from "@/core/auth";
@@ -63,15 +63,16 @@ export async function GET(
     const cls = await findAuthorizedClass(ctx, id);
     if (!cls) throw notFound(); // Uniform 404 for inaccessible or nonexistent class
 
-    const [subject, enrollments] = await Promise.all([
+    const [teacher, subject, enrollments] = await Promise.all([
+      User.findById(cls.teacherOwnerId).select("displayName").lean(),
       Subject.findById(cls.subjectId).select("name code").lean(),
-      ctx.activeRole === "student"
+      ctx.activeRole !== "teacher"
         ? Promise.resolve([])
         : Enrollment.find({
             classId: cls._id,
             status: "active",
             ...(ctx.activeRole === "teacher" ? { teacherOwnerId: ctx.userObjectId } : {}),
-          }).lean(),
+          }).sort({ joinedAt: -1, createdAt: -1, _id: -1 }).lean(),
     ]);
 
     const studentIds = enrollments.map((e) => e.studentId);
@@ -94,6 +95,7 @@ export async function GET(
           id: cls._id.toString(),
           slug: cls.slug,
           title: cls.title,
+          teacherName: teacher?.displayName ?? "Teacher",
           subjectId: cls.subjectId.toString(),
           subjectName: subject?.name ?? "Subject",
           grade: cls.grade,
@@ -132,7 +134,7 @@ export async function PATCH(
   const requestId = createRequestId();
   try {
     const ctx = await requireCenterScope();
-    if (!["teacher", "owner", "branch_admin"].includes(ctx.activeRole)) {
+    if (ctx.activeRole !== "teacher") {
       throw forbidden();
     }
     const { id } = await context.params;
@@ -141,6 +143,16 @@ export async function PATCH(
     if (!cls) throw notFound();
 
     const input = await parseJsonBody(request, classInputSchema);
+
+    const subject = await Subject.findOne({
+      _id: toObjectId(input.subjectId), organizationId: ctx.organizationObjectId,
+      centerId: ctx.centerObjectId, status: "active",
+    }).lean();
+    if (!subject) throw notFound("Subject not found in this center.");
+    if (!subject.grades.includes(input.grade)) {
+      const message = `${subject.name} is not available for Grade ${input.grade}.`;
+      throw validationError({ grade: message }, message);
+    }
 
     // Never allow teachers to reassign teacherOwnerId or reparent to another center
     await ClassModel.updateOne(
@@ -190,7 +202,7 @@ export async function DELETE(
   try {
     assertTrustedOrigin(request);
     const ctx = await requireCenterScope();
-    if (!["teacher", "owner", "branch_admin"].includes(ctx.activeRole)) {
+    if (ctx.activeRole !== "teacher") {
       throw forbidden();
     }
     const { id } = await context.params;

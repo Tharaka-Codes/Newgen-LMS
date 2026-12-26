@@ -1,5 +1,6 @@
 "use client";
 
+import { useListFilters } from "@/components/shared/useListFilters";
 import * as React from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
@@ -15,6 +16,7 @@ import { EmptyState, ErrorState, LoadingState } from "@/components/shared/StateB
 
 interface RosterStudent {
   enrollmentId: string;
+  joinedAt: string;
   studentId: string;
   displayName: string;
   admissionNumber: string;
@@ -51,6 +53,8 @@ export default function ClassDetailPage() {
           id: string;
           slug: string;
           title: string;
+          teacherName: string;
+          term: string;
           subjectName: string;
           grade: number;
           room: string;
@@ -74,8 +78,17 @@ export default function ClassDetailPage() {
   const canManage =
     meQuery.isSuccess &&
     role !== null &&
-    ["teacher", "owner", "branch_admin"].includes(role);
+    role === "teacher";
 
+  const tests = useQuery({
+    queryKey: ["class-tests", query.data?.class.id],
+    enabled: role === "student" && !!query.data,
+    queryFn: async () => {
+      const res = await fetch(`/api/v1/assessments?classId=${query.data?.class.id}`);
+      if (!res.ok) throw new Error("Could not load tests");
+      return (await res.json()).data.assessments as Array<{ id: string; title: string; localDate: string; localTime: string; state: string }>;
+    },
+  });
   const candidatesQuery = useQuery({
     queryKey: ["students", "enroll-candidates"],
     enabled: enrollOpen && canManage,
@@ -87,6 +100,13 @@ export default function ClassDetailPage() {
     },
   });
 
+  const rosterList = useListFilters(query.data?.roster, "students", s => s.displayName + " " + s.admissionNumber, {
+    grades: s => "Grade " + s.grade,
+    "join months": s => s.joinedAt ? new Date(s.joinedAt).toLocaleDateString("en", { month: "short", year: "numeric" }) : "",
+  });
+  const testList = useListFilters(tests.data, "tests", t => t.title + " " + t.localDate + " " + t.localTime, {
+    statuses: t => t.state,
+  });
   const enrolledSet = React.useMemo(
     () => new Set((query.data?.roster ?? []).map((r) => r.studentId)),
     [query.data?.roster]
@@ -107,8 +127,7 @@ export default function ClassDetailPage() {
           !q ||
           s.displayName.toLowerCase().includes(q) ||
           s.admissionNumber.toLowerCase().includes(q)
-      )
-      .sort((a, b) => a.displayName.localeCompare(b.displayName));
+      );
   }, [lookupResults, candidatesQuery.data, enrolledSet, studentSearch]);
 
   function toggleStudent(id: string) {
@@ -199,7 +218,7 @@ export default function ClassDetailPage() {
     <div className="space-y-6">
       <PageHeader
         title={cls.title}
-        subtitle={`${cls.subjectName} • ${formatScheduleSummary(cls.schedule)}`}
+        subtitle={cls.subjectName}
         action={
           canManage ? (
             <>
@@ -214,11 +233,25 @@ export default function ClassDetailPage() {
         }
       />
 
+      <DataCard title={cls.teacherName} meta={["Grade " + cls.grade, cls.term, cls.room && "Room " + cls.room].filter(Boolean).join(" · ")}
+        actions={role === "staff" && <ActionButton asChild intent="primary"><Link href={`/attendance?classId=${cls.id}`}>Take attendance</Link></ActionButton>}>
+        {cls.schedule.map(slot => <p key={slot.dayOfWeek + slot.startTime}>{formatScheduleSummary([slot])}</p>)}
+      </DataCard>
+      {role === "student" && <section className="space-y-3">
+        <h2 className="text-xl font-semibold">Tests and exams</h2>
+        {tests.isLoading && <LoadingState />}
+        {tests.isError && <ErrorState onRetry={() => tests.refetch()} />}
+        {tests.data?.length === 0 && <EmptyState title="No tests scheduled" />}
+        {testList.controls}
+        {testList.items.map(test => <DataCard key={test.id} title={test.title} meta={test.localDate + " · " + test.localTime}
+          actions={test.state === "published" && <ActionButton asChild intent="neutral"><Link href={`/marks?assessmentId=${test.id}`}>My marks</Link></ActionButton>} />)}
+      </section>}
       {canManage && (
         <section className="space-y-3">
           <h2 className="text-[1.25rem] font-semibold text-foreground">
             Roster ({roster.length})
           </h2>
+          {rosterList.controls}
           {roster.length === 0 ? (
             <EmptyState
               title="No students enrolled yet"
@@ -231,7 +264,7 @@ export default function ClassDetailPage() {
             />
           ) : (
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-              {roster.map((s) => (
+              {rosterList.items.map((s) => (
                 <DataCard
                   key={s.enrollmentId}
                   title={s.displayName}

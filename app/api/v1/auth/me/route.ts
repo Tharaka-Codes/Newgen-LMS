@@ -1,8 +1,10 @@
+import { connection } from "next/server";
 import { createRequestId } from "@/core/errors";
 import { jsonError, jsonOk } from "@/core/http";
 import { requireAuth } from "@/core/auth";
 
 export async function GET() {
+  await connection();
   const requestId = createRequestId();
   try {
     const ctx = await requireAuth();

@@ -14,7 +14,7 @@ export async function GET() {
     await connectDB();
 
     if (ctx.platformRole === "super_admin") {
-      const all = await Center.find().sort({ isMain: -1, name: 1 }).lean();
+      const all = await Center.find().sort({ createdAt: -1, _id: -1 }).lean();
       return jsonOk(
         {
           centers: all.map((c) => ({
@@ -47,7 +47,7 @@ export async function GET() {
             status: "active" as const,
           };
 
-    const centers = await Center.find(query).sort({ isMain: -1, name: 1 }).lean();
+    const centers = await Center.find(query).sort({ createdAt: -1, _id: -1 }).lean();
     return jsonOk(
       {
         centers: centers.map((c) => ({

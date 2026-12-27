@@ -1,3 +1,4 @@
+import { checkTeacherSubject, gradeStudents } from "@/modules/learning/access";
 import { connectDB, toObjectId } from "@/core/db";
 import { createRequestId, forbidden, notFound, validationError } from "@/core/errors";
 import { jsonError, jsonOk, parseJsonBody } from "@/core/http";
@@ -10,6 +11,7 @@ import { classInputSchema } from "@/core/schemas";
 import { recordAudit } from "@/core/audit";
 import { slugify } from "@/lib/format";
 import { ClassModel, Enrollment, Subject } from "@/modules/learning/models";
+import { academicWrite } from "@/core/academic";
 import { User } from "@/modules/users/models";
 
 export async function GET(request: Request) {
@@ -122,59 +124,69 @@ export async function POST(request: Request) {
     await connectDB();
     const input = await parseJsonBody(request, classInputSchema);
 
-    // Verify subject belongs to the exact same organization and center
-    const subject = await Subject.findOne({
-      _id: toObjectId(input.subjectId),
-      organizationId: ctx.organizationObjectId,
-      centerId: ctx.centerObjectId,
-      status: "active",
-    }).lean();
-    if (!subject) throw notFound("Subject not found in this center.");
-    if (!subject.grades.includes(input.grade)) {
-      const message = `${subject.name} is not available for Grade ${input.grade}.`;
-      throw validationError({ grade: message }, message);
-    }
+    return await academicWrite(async () => {
+      await checkTeacherSubject(ctx, input.subjectId);
+      // Verify subject belongs to the exact same organization and center
+      const subject = await Subject.findOne({
+        _id: toObjectId(input.subjectId),
+        organizationId: ctx.organizationObjectId,
+        centerId: ctx.centerObjectId,
+        status: "active",
+      }).lean();
+      if (!subject) throw notFound("Subject not found in this center.");
+      if (!subject.grades.includes(input.grade)) {
+        const message = `${subject.name} is not available for Grade ${input.grade}.`;
+        throw validationError({ grade: message }, message);
+      }
 
-    const teacherOwnerId = ctx.userObjectId;
+      const teacherOwnerId = ctx.userObjectId;
 
-    const created = await ClassModel.create({
-      organizationId: ctx.organizationObjectId,
-      centerId: ctx.centerObjectId,
-      subjectId: subject._id,
-      teacherOwnerId,
-      title: input.title,
-      slug: slugify(input.title, true),
-      grade: input.grade,
-      term: input.term,
-      room: input.room || "",
-      rankingsEnabled: input.rankingsEnabled,
-      schedule: input.schedule,
-      status: "active",
-      createdBy: ctx.userObjectId,
-      revision: 1,
+      const created = await ClassModel.create({
+        organizationId: ctx.organizationObjectId,
+        centerId: ctx.centerObjectId,
+        subjectId: subject._id,
+        teacherOwnerId,
+        title: input.title,
+        slug: slugify(input.title, true),
+        grade: input.grade,
+        term: input.term,
+        room: input.room || "",
+        rankingsEnabled: input.rankingsEnabled,
+        schedule: input.schedule,
+        status: "active",
+        createdBy: ctx.userObjectId,
+        revision: 1,
+      });
+
+      const students = input.enrollGrade ? await gradeStudents(ctx, input.grade) : [];
+      if (students.length) await Enrollment.insertMany(students.map(student => ({
+        ...buildTeacherScopeFilter(ctx), classId: created._id, studentId: student._id,
+        joinedAt: new Date(), status: "active", createdBy: ctx.userObjectId,
+      })));
+      await recordAudit({
+        metadata: { enrolledCount: students.length },
+        actorUserId: ctx.userObjectId,
+        actorRole: ctx.activeRole,
+        organizationId: ctx.organizationObjectId,
+        centerId: ctx.centerObjectId,
+        action: "class.create",
+        resourceType: "class",
+        resourceId: created._id.toString(),
+        outcome: "success",
+        requestId,
+      });
+
+      return jsonOk(
+        {
+          enrolledCount: students.length,
+          id: created._id.toString(),
+          slug: created.slug,
+          title: created.title,
+        },
+        201,
+        requestId
+      );
     });
-
-    await recordAudit({
-      actorUserId: ctx.userObjectId,
-      actorRole: ctx.activeRole,
-      organizationId: ctx.organizationObjectId,
-      centerId: ctx.centerObjectId,
-      action: "class.create",
-      resourceType: "class",
-      resourceId: created._id.toString(),
-      outcome: "success",
-      requestId,
-    });
-
-    return jsonOk(
-      {
-        id: created._id.toString(),
-        slug: created.slug,
-        title: created.title,
-      },
-      201,
-      requestId
-    );
   } catch (err) {
     return jsonError(err, requestId);
   }

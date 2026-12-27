@@ -98,6 +98,7 @@ export interface ICenterAssignment {
   membershipId: Types.ObjectId;
   userId: Types.ObjectId;
   role: CenterRole;
+  subjectIds?: Types.ObjectId[];
   status: "active" | "revoked";
   permissionOverrides: {
     allow: string[];
@@ -119,6 +120,7 @@ const centerAssignmentSchema = new Schema<ICenterAssignment>(
       required: true,
     },
     status: { type: String, enum: ["active", "revoked"], default: "active" },
+    subjectIds: { type: [Schema.Types.ObjectId], default: undefined },
     permissionOverrides: {
       allow: { type: [String], default: [] },
       deny: { type: [String], default: [] },

@@ -24,7 +24,7 @@ vi.mock("@/core/auth", async (original) => ({
   requireCenterScope: async () => ({
     activeRole: role, userId: String(actor), userObjectId: actor,
     organizationObjectId: scope.organizationId, centerObjectId: scope.centerId,
-    centerTimezone: "Asia/Colombo", studentProfileId: String(student),
+    centerTimezone: "Asia/Colombo", studentProfileId: role === "student" ? String(actor) : null,
   }),
 }));
 
@@ -45,6 +45,7 @@ beforeAll(async () => {
   await User.create({ _id: staff, displayName: "Assistant", login: "assistant", status: "active", passwordHash: "test" });
   await CenterAssignment.create({ ...scope, userId: staff, role: "staff", membershipId: oid(), status: "active" });
   const subject = await Subject.create({ ...scope, name: "Math", code: "MA", normalizedCode: "MA", grades: [6, 10], createdBy: teacher });
+  await CenterAssignment.create({ ...scope, userId: teacher, membershipId: oid(), role: "teacher", subjectIds: [subject._id] });
   const values = { subjectId: String(subject._id), grade: 10, title: "Math class" };
   role = "owner";
   expect((await createClass(request(values))).status).toBe(403);
@@ -74,11 +75,13 @@ it("prevents a class filter from expanding a student's scope", async () => {
   expect((await save(request({ assessmentId: id, entries: [{studentId: String(student), score: 7, resultState: "scored"}], expectedRevision: 1 }), { params })).status).toBe(409);
   expect((await publish(request({ expectedRevision: 1 }), { params })).status).toBe(409);
   role = "student";
+  actor = student;
   await Enrollment.deleteMany({ classId });
   try {
     const res = await tests(new Request("http://localhost/api?classId=" + classId));
     expect((await res.json()).data.assessments).toEqual([]);
   } finally {
+    actor = teacher;
     await Enrollment.create({ ...scope, classId, studentId: student, teacherOwnerId: teacher, createdBy: teacher });
   }
 });
@@ -143,6 +146,9 @@ it("allows only one winning revision when a draft races publication", async () =
   const draft = (score: number, expectedRevision: number) => save(request({
     assessmentId: id, expectedRevision, entries: [{ studentId: String(student), score, resultState: "scored" }],
   }), { params });
+  expect((await draft(7, 1)).status).toBe(409);
+  expect((await attendance(request({ targetType: "assessment_session", targetId: id, localDate: "2024-03-02",
+    state: "finalized", entries: [{ studentId: String(student), status: "late" }] }))).status).toBe(200);
   expect((await draft(7, 1)).status).toBe(200);
   const [write, release] = await Promise.all([draft(8, 2), publish(request({ expectedRevision: 2 }), { params })]);
   expect([write.status, release.status].sort()).toEqual([200, 409]);
@@ -175,4 +181,118 @@ it("restricts staff account lifecycle to owners", async () => {
   role = "owner";
   expect((await DELETE(request({}, "DELETE"), { params })).status).toBe(200);
   expect(await CenterAssignment.countDocuments({ userId: id, status: "active" })).toBe(0);
+});
+
+it("limits grade enrolment to this center and teacher lists to active rosters", async () => {
+  const { StudentProfile } = await import("@/modules/users/models");
+  const { GET } = await import("@/app/api/v1/students/route");
+  const list = async () => (await (await GET(new Request("http://localhost/api"))).json()).data.students;
+  role = "teacher";
+  actor = teacher;
+  for (const [grade, centerId] of [[10, scope.centerId], [6, scope.centerId], [10, oid()]] as const) {
+    const userId = oid(), membershipId = oid();
+    await CenterAssignment.create({ ...scope, centerId, userId, membershipId, role: "student" });
+    await StudentProfile.create({ organizationId: scope.organizationId, userId, membershipId, grade,
+      admissionNumber: String(userId), normalizedAdmissionNumber: String(userId), createdBy: teacher });
+  }
+  const subjectId = String((await Subject.findOne(scope))!._id);
+  const body = { subjectId, grade: 10, title: "Grade enrolment" };
+  expect((await createClass(request({ ...body, subjectId: String(oid()) }))).status).toBe(403);
+  expect((await createClass(request(body))).status).toBe(201);
+  expect(await list()).toHaveLength(0);
+  const response = await createClass(request({ ...body, title: "Automatic", enrollGrade: true }));
+  expect((await response.json()).data.enrolledCount).toBe(1);
+  expect(await list()).toHaveLength(1);
+  actor = oid();
+  expect(await list()).toHaveLength(0);
+});
+
+it.each(["absent", "excused"])("uses %s from attendance, rejecting manual scores", async status => {
+  role = "teacher";
+  actor = teacher;
+  const localDate = "2025-04-03";
+  const response = await createTest(request({ classId, title: "Attendance " + status, localDate, localTime: "09:00", maxMarks: 10 }));
+  const { id } = (await response.json()).data;
+  const params = Promise.resolve({ id });
+  const studentId = String(student);
+  expect((await attendance(request({ targetType: "assessment_session", targetId: id, localDate,
+    state: "finalized", entries: [{ studentId, status }] }))).status).toBe(200);
+  expect((await save(request({ assessmentId: id, expectedRevision: 1,
+    entries: [{ studentId, score: 5, resultState: "scored" }] }), { params })).status).toBe(409);
+  expect((await publish(request({ expectedRevision: 1 }), { params })).status).toBe(200);
+  expect(await Mark.findOne({ assessmentId: id }).lean()).toMatchObject({ resultState: status, score: null });
+});
+
+it("keeps study sessions private and validates dates", async () => {
+  const api = await import("@/app/api/v1/self-studies/route");
+  const get = () => api.GET(new Request("http://localhost/api"));
+  const data = { course: "Science", minutes: 15, day: "2025-03-04", note: "Light" };
+  role = "teacher";
+  expect((await get()).status).toBe(403);
+  role = "student";
+  actor = student;
+  expect((await api.POST(request({ ...data, day: "2099-01-01" }))).status).toBe(422);
+  expect((await api.POST(request(data))).status).toBe(200);
+  const [row] = (await (await get()).json()).data.entries;
+  actor = oid();
+  expect((await (await get()).json()).data.entries).toEqual([]);
+  const edit = () => api.PATCH(request({ id: row._id, ...data, minutes: 20 }, "PATCH"));
+  const remove = () => api.DELETE(request({ id: row._id }, "DELETE"));
+  expect((await edit()).status).toBe(404);
+  expect((await remove()).status).toBe(404);
+  actor = student;
+  expect((await edit()).status).toBe(200);
+  expect((await remove()).status).toBe(200);
+});
+
+it("validates personal goals and isolates them by student", async () => {
+  const api = await import("@/app/api/v1/self-studies/route");
+  const read = async () => (await (await api.GET(new Request("http://localhost/api"))).json()).data.goal;
+  const put = (hours: number, minutes: number) => api.PUT(request({ hours, minutes }, "PUT"));
+  role = "teacher";
+  expect((await put(1, 30)).status).toBe(403);
+  role = "student";
+  actor = student;
+  expect((await put(0, 0)).status).toBe(422);
+  expect((await put(24, 1)).status).toBe(422);
+  expect((await put(1, 60)).status).toBe(422);
+  expect((await put(1, 30)).status).toBe(200);
+  expect(await read()).toBe(90);
+  expect((await put(0, 10)).status).toBe(200);
+  expect(await read()).toBe(10);
+  actor = oid();
+  expect(await read()).toBeNull();
+});
+
+it("shows only today's study time and the signed-in student's goal on Home", async () => {
+  const api = await import("@/app/api/v1/self-studies/route");
+  const summary = () => api.GET(new Request("http://localhost/api?summary=today"));
+  role = "teacher";
+  expect((await summary()).status).toBe(403);
+  role = "student";
+  actor = oid();
+  const { today } = (await (await api.GET(new Request("http://localhost/api"))).json()).data;
+  await api.PUT(request({ hours: 1, minutes: 30 }, "PUT"));
+  for (const [course, day] of [["Science", today], ["English", today], ["Math", "2020-01-01"]]) {
+    expect((await api.POST(request({ course, day, minutes: 15, note: "Private" }))).status).toBe(200);
+  }
+  expect((await (await summary()).json()).data).toEqual({ minutes: 30, goal: 90 });
+  actor = oid();
+  expect((await (await summary()).json()).data).toEqual({ minutes: 0, goal: null });
+});
+
+it("does not extend idle expiry during passive checks and rejects timed-out sessions", async () => {
+  const { createSession, loadActiveSession } = await import("@/core/session");
+  const { Session } = await import("@/modules/users/models");
+  const { rawToken, session } = await createSession({ userId: String(staff) });
+  const deadline = new Date(Date.now() + 30_000);
+  await Session.updateOne({ _id: session._id }, {
+    $set: { idleExpiresAt: deadline, lastSeenAt: new Date(Date.now() - 120_000) },
+  });
+  expect(await loadActiveSession(rawToken, false)).not.toBeNull();
+  expect((await Session.findById(session._id))?.idleExpiresAt).toEqual(deadline);
+  await Session.updateOne({ _id: session._id }, { $set: { idleExpiresAt: new Date(0) } });
+  expect(await loadActiveSession(rawToken)).toBeNull();
+  await Session.updateOne({ _id: session._id }, { $set: { idleExpiresAt: deadline, expiresAt: new Date(0) } });
+  expect(await loadActiveSession(rawToken, false)).toBeNull();
 });

@@ -96,18 +96,21 @@ export async function GET(request: Request) {
       ...(ctx.activeRole === "teacher" ? { teacherOwnerId: ctx.userObjectId } : {}),
     }).lean();
 
-    const enrollments = await Enrollment.find({
-      classId: cls._id,
-      teacherOwnerId: cls.teacherOwnerId,
-      status: "active",
-    }).lean();
-    const studentIds = enrollments.map((e) => e.studentId);
-    const [profiles, entries] = await Promise.all([
-      StudentProfile.find({ _id: { $in: studentIds } }).sort({ createdAt: -1, _id: -1 }).lean(),
-      session
-        ? AttendanceEntry.find({ sessionId: session._id, teacherOwnerId: cls.teacherOwnerId }).lean()
-        : Promise.resolve([]),
-    ]);
+    const entries = session
+      ? await AttendanceEntry.find({ sessionId: session._id, teacherOwnerId: cls.teacherOwnerId }).lean()
+      : [];
+    const studentIds = session?.state === "finalized"
+      ? entries.map(e => e.studentId)
+      : await Enrollment.distinct("studentId", {
+          classId: cls._id, teacherOwnerId: cls.teacherOwnerId, status: "active",
+        });
+    const profiles = await StudentProfile.find({ _id: { $in: studentIds } })
+      .sort({ createdAt: -1, _id: -1 }).lean();
+    const canOpenMarks = !!assessment && (ctx.activeRole === "teacher" ||
+      (ctx.activeRole === "staff" && await hasStaffGrant({
+        ctx, targetType: "assessment", targetId: String(assessment._id), action: "enter_marks",
+      })));
+
     const users = await User.find({ _id: { $in: profiles.map((p) => p.userId) } })
       .select("displayName")
       .lean();
@@ -138,6 +141,7 @@ export async function GET(request: Request) {
             }
           : null,
         roster,
+        canOpenMarks,
         localDate,
         isScheduledDay,
         isFutureDate,
@@ -244,6 +248,12 @@ export async function POST(request: Request) {
         await session.save();
       }
 
+      if (input.state === "finalized") {
+        await AttendanceEntry.deleteMany({
+          sessionId: session._id,
+          studentId: { $nin: input.entries.map(e => toObjectId(e.studentId)) },
+        });
+      }
       const now = new Date();
       for (const e of input.entries) {
         await AttendanceEntry.updateOne(

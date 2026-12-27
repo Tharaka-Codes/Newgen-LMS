@@ -1,3 +1,4 @@
+import { canScore, testRegister } from "@/modules/assessments/register";
 import { academicWrite, checkMarksWindow } from "@/core/academic";
 import { connectDB, isValidObjectId, toObjectId } from "@/core/db";
 import { conflict, createRequestId, forbidden, notFound, validationError } from "@/core/errors";
@@ -5,7 +6,6 @@ import { jsonError, jsonOk, parseJsonBody } from "@/core/http";
 import { buildTeacherScopeFilter, hasStaffGrant, requireCenterScope } from "@/core/auth";
 import { marksSaveSchema } from "@/core/schemas";
 import { recordAudit } from "@/core/audit";
-import { Enrollment } from "@/modules/learning/models";
 import { Assessment, AssessmentSession, Mark } from "@/modules/assessments/models";
 import { computePercentage, resolveGradeLabel } from "@/modules/reporting/calculations";
 
@@ -60,21 +60,19 @@ export async function POST(
         throw conflict("Marks were updated by someone else. Please reload and try again.");
       }
 
-      // Verify ALL submitted studentIds belong to this exact class/teacher BEFORE committing any write (no partial writes!)
-      const activeEnrollments = await Enrollment.find({
-        classId: assessment.classId,
-        teacherOwnerId: assessment.teacherOwnerId,
-        status: "active",
-      })
-        .select("studentId")
-        .lean();
-      const allowedStudentIds = new Set(activeEnrollments.map((e) => e.studentId.toString()));
-
+      const register = await testRegister(sitting);
+      if (!register) throw conflict("Finish test attendance before entering marks.");
       const fieldErrors: Record<string, string> = {};
       for (let i = 0; i < input.entries.length; i++) {
         const e = input.entries[i];
-        if (!allowedStudentIds.has(e.studentId)) {
+        if (!register.has(e.studentId)) {
           throw forbidden("One or more students do not belong to this class.");
+        }
+        const status = register.get(e.studentId);
+        if (!canScore(status)) {
+          if (e.score != null || e.resultState !== status) throw conflict("Only present or late students can receive marks.");
+        } else if (e.resultState === "absent" || e.resultState === "excused") {
+          throw conflict("Use the status from attendance.");
         }
         if (e.resultState === "scored") {
           if (e.score === null || e.score === undefined || Number.isNaN(e.score)) {

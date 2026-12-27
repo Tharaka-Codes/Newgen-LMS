@@ -15,6 +15,7 @@ import { DAYS_OF_WEEK, formatScheduleSummary } from "@/lib/format";
 import { ActionButton } from "@/components/shared/ActionButton";
 import { DataCard, PageHeader } from "@/components/shared/DataCard";
 import { ConfirmAction, FormSheet } from "@/components/shared/FormSheet";
+import { Checkbox } from "@/components/ui/checkbox";
 import { FieldWrapper, TextField } from "@/components/shared/TextField";
 import { EmptyState, ErrorState, LoadingState } from "@/components/shared/StateBlocks";
 import {
@@ -61,6 +62,7 @@ export default function ClassesPage() {
 
   const subjectsQuery = useQuery({
     queryKey: ["subjects-picker"],
+    staleTime: 0,
     queryFn: async () => {
       const res = await fetch("/api/v1/subjects");
       if (!res.ok) throw new Error("Failed");
@@ -105,11 +107,16 @@ export default function ClassesPage() {
   });
 
   function openCreate() {
+    if (!subjectsQuery.data?.length) {
+      toast.error("Ask your center to assign a subject first.");
+      return;
+    }
     setEditing(null);
     form.reset({
-      subjectId: subjectsQuery.data?.[0]?.id ?? "",
+      subjectId: subjectsQuery.data[0].id,
+      enrollGrade: false,
       title: "",
-      grade: 10,
+      grade: subjectsQuery.data[0].grades.includes(10) ? 10 : subjectsQuery.data[0].grades[0] ?? 10,
       term: "2026 Term 1",
       room: "",
       rankingsEnabled: false,
@@ -151,8 +158,10 @@ export default function ClassesPage() {
       toast.error(json?.error?.message || "Could not save class.");
       return;
     }
-    toast.success(editing ? "Class updated" : "Class added");
+    toast.success(editing ? "Class updated" : values.enrollGrade ? `Class added · ${json.data.enrolledCount} enrolled` : "Class added");
+    await qc.invalidateQueries({ queryKey: ["students"] });
     setOpen(false);
+    await qc.invalidateQueries({ queryKey: ["classes-picker"] });
     await qc.invalidateQueries({ queryKey: ["classes"] });
   }
 
@@ -167,6 +176,8 @@ export default function ClassesPage() {
       }
       toast.success("Class archived");
       setDeleting(null);
+      await qc.invalidateQueries({ queryKey: ["students"] });
+      await qc.invalidateQueries({ queryKey: ["classes-picker"] });
       await qc.invalidateQueries({ queryKey: ["classes"] });
     } finally {
       setIsDeleting(false);
@@ -189,6 +200,7 @@ export default function ClassesPage() {
           ) : undefined
         }
       />
+      {canManage && subjectsQuery.data?.length === 0 && <p>Ask your center to assign a subject before adding a class.</p>}
       {list.controls}
 
       {classesQuery.isLoading && <LoadingState />}
@@ -298,7 +310,7 @@ export default function ClassesPage() {
               max={13}
               required
               error={form.formState.errors.grade?.message as string | undefined}
-              {...form.register("grade")}
+              {...form.register("grade", { onChange: () => form.setValue("enrollGrade", false) })}
             />
             <TextField
               id="class-room"
@@ -372,6 +384,15 @@ export default function ClassesPage() {
               </div>
             ))}
           </div>
+          {!editing && <div className="border-t pt-3">
+            <label className="flex min-h-11 items-center gap-3 font-semibold">
+              <Checkbox checked={!!fields.enrollGrade} onCheckedChange={v => form.setValue("enrollGrade", v === true)} />
+              Enroll all students in Grade {String(fields.grade || "…")}
+            </label>
+            <p className="text-sm text-muted-foreground">{fields.enrollGrade
+              ? "Adds all current students in this grade at this center."
+              : "You can enroll students one by one later."}</p>
+          </div>}
         </form>
       </FormSheet>
 

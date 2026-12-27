@@ -1,3 +1,4 @@
+import { groupSubjects } from "@/modules/learning/access";
 import { academicWrite } from "@/core/academic";
 import { connectDB, toObjectId } from "@/core/db";
 import { conflict, createRequestId, forbidden } from "@/core/errors";
@@ -6,6 +7,7 @@ import { requireCenterScope } from "@/core/auth";
 import { personCreateSchema } from "@/core/schemas";
 import { digestToken, generateOpaqueToken, generateSetupCode, hashPassword, normalizeLogin } from "@/core/password";
 import { recordAudit } from "@/core/audit";
+import { ClassModel, Subject } from "@/modules/learning/models";
 import { Center } from "@/modules/organizations/models";
 import { CenterAssignment, Membership, SetupToken, User } from "@/modules/users/models";
 
@@ -46,6 +48,12 @@ export async function GET(request: Request) {
 
     const centerMap = new Map(centers.map((c) => [c._id.toString(), c.name]));
 
+    const scope = { organizationId: ctx.organizationObjectId, status: "active" as const,
+      ...(ctx.activeRole === "owner" ? {} : { centerId: ctx.centerObjectId }) };
+    const subjects = await Subject.find(scope).sort({ name: 1 }).select("name centerId").lean();
+    const legacy = await ClassModel.find({ ...scope, teacherOwnerId: { $in: assignments
+      .filter(a => a.role === "teacher" && !a.subjectIds).map(a => a.userId) } })
+      .select("teacherOwnerId subjectId centerId").lean();
     const grouped = users.map((u) => {
       const userAssignments = assignments.filter((a) => a.userId.toString() === u._id.toString());
       return {
@@ -58,13 +66,15 @@ export async function GET(request: Request) {
         roles: Array.from(new Set(userAssignments.map((a) => a.role))),
         centers: userAssignments.map((a) => ({
           centerId: a.centerId.toString(),
+          subjectIds: a.role === "teacher" ? (a.subjectIds ?? legacy.filter(c =>
+            c.teacherOwnerId.equals(a.userId) && c.centerId.equals(a.centerId)).map(c => c.subjectId)).map(String) : [],
           centerName: centerMap.get(a.centerId.toString()) ?? "Center",
           role: a.role,
         })),
       };
     });
 
-    return jsonOk({ people: grouped }, 200, requestId);
+    return jsonOk({ people: grouped, subjects: subjects.map(s => ({ id: String(s._id), name: s.name, centerId: String(s.centerId) })) }, 200, requestId);
   } catch (err) {
     return jsonError(err, requestId);
   }
@@ -74,11 +84,13 @@ export async function POST(request: Request) {
   const requestId = createRequestId();
   try {
     const ctx = await requireCenterScope();
-    if (ctx.activeRole !== "owner") {
+    if (!["owner", "branch_admin"].includes(ctx.activeRole)) {
       throw forbidden("Only administrators can add people.");
     }
 
     const input = await parseJsonBody(request, personCreateSchema);
+    if (ctx.activeRole === "branch_admin" && (input.role !== "teacher" ||
+        input.centerIds.length !== 1 || input.centerIds[0] !== String(ctx.centerObjectId))) throw forbidden();
     const login = normalizeLogin(input.login);
     await connectDB();
 
@@ -95,8 +107,10 @@ export async function POST(request: Request) {
         throw forbidden("One or more selected centers are not in your organization.");
       }
 
+      const byCenter = input.role === "teacher" ? await groupSubjects(ctx, input.centerIds, input.subjectIds ?? []) : null;
       let user = await User.findOne({ login });
       let setupCode: string | null = null;
+      if (user && ctx.activeRole === "branch_admin") throw conflict("Login already in use. Contact the owner.");
       if (user && (user.platformRole === "super_admin" || !await Membership.exists({
         organizationId: ctx.organizationObjectId, userId: user._id, status: "left",
       }))) throw conflict("Login is in use. Choose another login or edit the existing person.");
@@ -154,6 +168,7 @@ export async function POST(request: Request) {
               membershipId: membership._id,
               userId: user._id,
               role: input.role,
+              subjectIds: byCenter?.get(String(c._id)) ?? [],
               status: "active",
             },
           },

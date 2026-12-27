@@ -3,6 +3,7 @@
 import { useListFilters } from "@/components/shared/useListFilters";
 
 import * as React from "react";
+import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -56,6 +57,11 @@ function getRecentScheduledDates(
 }
 
 export default function AttendancePage() {
+  const params = useSearchParams();
+  return <AttendanceEditor key={params.toString()} />;
+}
+
+function AttendanceEditor() {
   const sp = useSearchParams();
   const qc = useQueryClient();
 
@@ -100,6 +106,7 @@ export default function AttendancePage() {
         localDate: string;
         session: { id: string; state: string; revision: number } | null;
         roster: RosterRow[];
+        canOpenMarks: boolean;
         isScheduledDay: boolean;
         isFutureDate: boolean;
         todayKey: string;
@@ -158,7 +165,7 @@ export default function AttendancePage() {
           targetType: examId ? "assessment_session" : "class",
           targetId: classId,
           localDate: attQuery.data?.localDate ?? localDate,
-          occurrenceKey: localDate,
+          occurrenceKey: attQuery.data?.localDate ?? localDate,
           state,
           expectedRevision: attQuery.data?.session?.revision,
           entries: rows.map((r) => ({
@@ -180,6 +187,7 @@ export default function AttendancePage() {
           ? "Attendance finalized and locked"
           : "Draft saved"
       );
+      if (examId) await qc.invalidateQueries({ queryKey: ["assessment-detail", examId] });
       await qc.invalidateQueries({ queryKey: ["attendance", classId, localDate] });
     } finally {
       setSaving(false);
@@ -256,6 +264,11 @@ export default function AttendancePage() {
         </div>
       )}
 
+      {examId && isLocked && attQuery.data?.canOpenMarks && (
+        <ActionButton asChild>
+          <Link href={`/evaluate-marks?assessmentId=${encodeURIComponent(examId)}`}>Open marks</Link>
+        </ActionButton>
+      )}
       {/* Warnings / Lock banners */}
       {!attQuery.isLoading && isLocked && (
         <div

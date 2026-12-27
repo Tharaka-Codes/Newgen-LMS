@@ -1,5 +1,7 @@
 "use client";
 
+import { StudySummary } from "./StudySummary";
+import { StudentNoticeCard } from "@/components/shared/StudentNoticeCard";
 import { useListFilters } from "@/components/shared/useListFilters";
 import Image from "next/image";
 import Link from "next/link";
@@ -151,6 +153,8 @@ export function DashboardClient({
           )}
         </div>
       </section>
+
+      {role === "student" && <StudySummary />}
 
       {/* Owner / Super Admin concise action summaries */}
       {stats.length > 0 && (
@@ -314,17 +318,14 @@ export function DashboardClient({
           <h2 className="text-[1.25rem] font-semibold text-foreground">Recent notices</h2>
           {noticeList.controls}
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {noticeList.items.map((n) => (
+            {noticeList.items.map((n) => role === "student" ? (
+              <StudentNoticeCard key={n.id} notice={n} />
+            ) : (
               <DataCard
                 key={n.id}
                 title={n.title}
                 meta={<span className="line-clamp-2">{n.body}</span>}
                 status={<StatusText tone="info">{n.scope}</StatusText>}
-                actions={n.resultAssessmentId && (
-                  <ActionButton asChild intent="primary">
-                    <Link href={`/marks?assessmentId=${n.resultAssessmentId}`}>View marks</Link>
-                  </ActionButton>
-                )}
               />
             ))}
           </div>

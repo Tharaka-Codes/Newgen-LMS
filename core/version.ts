@@ -1,4 +1,4 @@
-export const APP_VERSION = "1.2.0";
+export const APP_VERSION = "1.6.0";
 export const APP_NAME = "Newgen LMS";
 export const APP_BUILD_REF =
   process.env.VERCEL_GIT_COMMIT_SHA?.slice(0, 7) ||
@@ -6,6 +6,26 @@ export const APP_BUILD_REF =
   `local-v${APP_VERSION}`;
 
 export const APP_CHANGELOG = [
+  {
+    version: "1.6.0",
+    date: "2026-12-27",
+    summary: "Study goals and trophies on Home, remembered animation settings and session timeout messages.",
+  },
+  {
+    version: "1.5.0",
+    date: "2026-12-27",
+    summary: "Personal daily study goals and trophies with a history of earned dates.",
+  },
+  {
+    version: "1.4.0",
+    date: "2026-12-27",
+    summary: "Self studies now tracks daily goals and study streaks with day, week and month views.",
+  },
+  {
+    version: "1.3.0",
+    date: "2026-12-27",
+    summary: "Teacher subject assignments, grade enrolment, private rosters, attendance-based marks and student self studies.",
+  },
   {
     version: "1.2.0",
     date: "2026-12-26",

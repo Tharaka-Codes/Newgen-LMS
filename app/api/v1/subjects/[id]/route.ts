@@ -26,24 +26,7 @@ export async function PATCH(
     });
     if (!subject) throw notFound();
 
-    const isAdmin = ["owner", "branch_admin"].includes(ctx.activeRole);
-    const isOwnTeacher =
-      ctx.activeRole === "teacher" &&
-      subject.ownerTeacherId?.toString() === ctx.userId;
-    if (!isAdmin && !isOwnTeacher) {
-      throw forbidden("Only center administrators or the subject creator can edit this subject.");
-    }
-
-    if (!isAdmin) {
-      // Do not allow a teacher to edit a subject used by other teachers' classes
-      const usedByOthers = await ClassModel.exists({
-        subjectId: subject._id,
-        teacherOwnerId: { $ne: ctx.userObjectId },
-      });
-      if (usedByOthers) {
-        throw conflict("This subject is shared with other classes. Ask an administrator to edit it.");
-      }
-    }
+    if (!["owner", "branch_admin"].includes(ctx.activeRole)) throw forbidden();
 
     const input = await parseJsonBody(request, subjectInputSchema);
     if (await ClassModel.exists({ subjectId: subject._id, status: "active", grade: { $nin: input.grades } })) {
@@ -93,11 +76,7 @@ export async function DELETE(
     });
     if (!subject) throw notFound();
 
-    const isAdmin = ["owner", "branch_admin"].includes(ctx.activeRole);
-    const isOwnTeacher =
-      ctx.activeRole === "teacher" &&
-      subject.ownerTeacherId?.toString() === ctx.userId;
-    if (!isAdmin && !isOwnTeacher) throw forbidden();
+    if (!["owner", "branch_admin"].includes(ctx.activeRole)) throw forbidden();
 
     const classCount = await ClassModel.countDocuments({
       subjectId: subject._id,

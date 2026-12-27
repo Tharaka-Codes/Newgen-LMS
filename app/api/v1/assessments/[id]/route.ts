@@ -1,3 +1,5 @@
+import { AttendanceSession } from "@/modules/attendance/models";
+import { canScore, testRegister } from "@/modules/assessments/register";
 import { academicWrite, scheduledInstant, localTimeAt } from "@/core/academic";
 import { connectDB, isValidObjectId, toObjectId } from "@/core/db";
 import { createRequestId, forbidden, notFound, conflict } from "@/core/errors";
@@ -60,7 +62,7 @@ export async function GET(
 ) {
   const requestId = createRequestId();
   try {
-    const ctx = await requireCenterScope();
+    const ctx = await requireCenterScope(false);
     const { id } = await context.params;
     await connectDB();
 
@@ -112,13 +114,19 @@ export async function GET(
       );
     }
 
+    const register = sitting && !assessment.publishedAt ? await testRegister(sitting) : null;
+    const canTakeAttendance = ctx.activeRole === "teacher" || (ctx.activeRole === "staff" &&
+      await hasStaffGrant({ ctx, targetType: "assessment", targetId: String(assessment._id), action: "attendance" }));
     const enrollments = await Enrollment.find({
       classId: assessment.classId,
       teacherOwnerId: assessment.teacherOwnerId,
       status: "active",
     }).lean();
 
-    const studentIds = enrollments.map((e) => e.studentId);
+    const studentIds = register ? [...register.keys()].map(toObjectId) :
+      sitting && assessment.publishedAt ? await Mark.distinct("studentId", {
+        assessmentSessionId: sitting._id, publishedAt: { $ne: null },
+      }) : enrollments.map((e) => e.studentId);
     const [profiles, marks] = await Promise.all([
       StudentProfile.find({ _id: { $in: studentIds } }).sort({ createdAt: -1, _id: -1 }).lean(),
       sitting
@@ -137,12 +145,15 @@ export async function GET(
     const roster = profiles
       .map((p) => {
         const u = userMap.get(p.userId.toString());
-        const m = markMap.get(p._id.toString());
+        const status = register?.get(String(p._id));
+        const m = assessment.publishedAt || canScore(status) ? markMap.get(String(p._id)) : undefined;
         return {
           studentId: p._id.toString(),
           displayName: u?.displayName ?? "Student",
           admissionNumber: p.admissionNumber,
-          resultState: m?.resultState ?? "unmarked",
+          attendance: status,
+          resultState: status === "absent" || status === "excused" ? status :
+            m?.resultState === "scored" || assessment.publishedAt ? m?.resultState ?? "unmarked" : "unmarked",
           score: m?.score ?? null,
           percentage: m ? computePercentage(m.score, m.maxMarksSnapshot) : null,
           grade: m?.gradeLabelSnapshot ?? "",
@@ -159,7 +170,9 @@ export async function GET(
           canPublish: ctx.activeRole === "teacher",
           canExport: ctx.activeRole !== "staff",
           canMarkLater: ["teacher", "staff"].includes(ctx.activeRole) && !assessment.publishedAt && assessment.scheduledAt.getTime() > Date.now(),
-          canEdit: ["teacher", "staff"].includes(ctx.activeRole) && !assessment.publishedAt && assessment.scheduledAt.getTime() <= Date.now(),
+          attendanceReady: !!register,
+          canTakeAttendance,
+          canEdit: !!register && ["teacher", "staff"].includes(ctx.activeRole) && !assessment.publishedAt && assessment.scheduledAt.getTime() <= Date.now(),
           scheduledAt: assessment.scheduledAt,
           localTime: localTimeAt(assessment.scheduledAt, ctx.centerTimezone),
           sessionId: sitting?._id.toString() ?? null,
@@ -200,6 +213,8 @@ export async function PATCH(
 
       if (assessment.publishedAt || assessment.state === "published") throw conflict("Published results are locked.");
       if (input.classId !== String(assessment.classId)) throw conflict("The class cannot be changed.");
+      const sessions = await AssessmentSession.distinct("_id", { assessmentId: assessment._id });
+      if (await AttendanceSession.exists({ assessmentSessionId: { $in: sessions } })) throw conflict("Attendance has started. This test cannot be rescheduled.");
       if (assessment.state !== "scheduled") throw conflict("This test already has marks.");
       const scheduledAt = scheduledInstant(input.localDate, input.localTime, ctx.centerTimezone);
       await AssessmentSession.updateMany({ assessmentId: assessment._id }, {

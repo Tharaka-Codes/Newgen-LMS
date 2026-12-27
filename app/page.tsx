@@ -1,12 +1,13 @@
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { connection } from "next/server";
+import { getRawSessionTokenFromCookies } from "@/core/session";
 import { getOptionalAuthContext } from "@/core/auth";
 
 async function RootRedirect(): Promise<React.ReactNode> {
   await connection();
   const ctx = await getOptionalAuthContext();
-  if (!ctx) redirect("/login");
+  if (!ctx) redirect(await getRawSessionTokenFromCookies() ? "/login?reason=timeout" : "/login");
   if (ctx.mustChangePassword) redirect("/change-password");
   redirect("/dashboard");
   return null;

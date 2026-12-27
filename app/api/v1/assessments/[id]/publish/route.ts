@@ -1,3 +1,4 @@
+import { canScore, testRegister } from "@/modules/assessments/register";
 import { academicWrite, checkMarksWindow } from "@/core/academic";
 import { connectDB, isValidObjectId, toObjectId } from "@/core/db";
 import { conflict, createRequestId, forbidden, notFound } from "@/core/errors";
@@ -6,7 +7,6 @@ import { jsonError, jsonOk, parseJsonBody } from "@/core/http";
 import { buildTeacherScopeFilter, requireCenterScope } from "@/core/auth";
 import { recordAudit } from "@/core/audit";
 import { Announcement } from "@/modules/notices/models";
-import { Enrollment } from "@/modules/learning/models";
 import { Assessment, AssessmentSession, Mark } from "@/modules/assessments/models";
 
 export async function POST(
@@ -45,37 +45,31 @@ export async function POST(
 
       if (sitting.publishedAt || sitting.state === "published") throw conflict("Published marks are locked.");
       if (sitting.revision !== input.expectedRevision) throw conflict("Marks changed. Reload before publishing.");
-      const activeEnrollments = await Enrollment.find({
-        classId: assessment.classId,
-        teacherOwnerId: assessment.teacherOwnerId,
-        status: "active",
-      })
-        .select("studentId")
-        .lean();
-
-      if (activeEnrollments.length === 0) {
-        throw conflict("Enroll at least one student before publishing results.");
-      }
-
+      const register = await testRegister(sitting);
+      if (!register) throw conflict("Finish test attendance before publishing.");
+      const studentIds = [...register.keys()].map(toObjectId);
       const marks = await Mark.find({
         assessmentSessionId: sitting._id,
         teacherOwnerId: assessment.teacherOwnerId,
       }).lean();
       const markMap = new Map(marks.map((m) => [m.studentId.toString(), m]));
 
-      const unresolved = activeEnrollments.filter((e) => {
-        const m = markMap.get(e.studentId.toString());
-        return !m || m.resultState === "unmarked";
-      });
-
-      if (unresolved.length > 0) {
-        throw conflict(
-          `${unresolved.length} student${unresolved.length === 1 ? " is" : "s are"} still unmarked. Enter a score, Absent, or Excused for everyone before publishing.`
-        );
+      for (const [studentId, status] of register) {
+        const mark = markMap.get(studentId);
+        if (canScore(status)) {
+          if (mark?.resultState !== "scored" || mark.score == null ||
+              mark.score < 0 || mark.score > assessment.maxMarks) {
+            throw conflict("Save a score for each present or late student first.");
+          }
+        } else {
+          await Mark.updateOne({ assessmentSessionId: sitting._id, studentId: toObjectId(studentId) },
+            { $set: { organizationId: assessment.organizationId, centerId: assessment.centerId,
+              classId: assessment.classId, assessmentId: assessment._id, teacherOwnerId: assessment.teacherOwnerId,
+              enteredBy: ctx.userObjectId, resultState: status, score: null, gradeLabelSnapshot: "",
+              maxMarksSnapshot: assessment.maxMarks } }, { upsert: true });
+        }
       }
-
       const now = new Date();
-      const studentIds = activeEnrollments.map(e => e.studentId);
       await Mark.updateMany(
         {
           assessmentSessionId: sitting._id,

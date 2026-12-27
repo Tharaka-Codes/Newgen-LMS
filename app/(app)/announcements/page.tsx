@@ -1,10 +1,9 @@
 "use client";
 
-import { useSeenNotices } from "@/components/layout/StudentUpdates";
+import { StudentNoticeCard } from "@/components/shared/StudentNoticeCard";
 
 import { usePagedList } from "@/components/shared/usePagedList";
 
-import Link from "next/link";
 import * as React from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useWatch, useForm } from "react-hook-form";
@@ -36,6 +35,7 @@ interface NoticeRow {
   body: string;
   publishedAt: string;
   resultAssessmentId?: string;
+  isRead: boolean;
   canManage: boolean;
 }
 
@@ -166,8 +166,6 @@ export default function AnnouncementsPage() {
     }
   }
 
-  useSeenNotices(query.data);
-
   return (
     <div className="space-y-6">
       <PageHeader
@@ -185,7 +183,9 @@ export default function AnnouncementsPage() {
       {query.isLoading && <LoadingState rows={3} />}
       {query.data && query.data.length > 0 && (
         <div className="grid gap-4 sm:grid-cols-2">
-          {query.data.map((n) => (
+          {query.data.map((n) => role === "student" ? (
+            <StudentNoticeCard key={n.id} notice={n} />
+          ) : (
             <DataCard
               key={n.id}
               title={n.title}
@@ -193,11 +193,7 @@ export default function AnnouncementsPage() {
               highlight={formatLocalDate(n.publishedAt)}
               status={<StatusText tone="info">{n.scope}</StatusText>}
               actions={
-                n.resultAssessmentId ? (
-                  <ActionButton asChild intent="primary">
-                    <Link href={`/marks?assessmentId=${n.resultAssessmentId}`}>View marks</Link>
-                  </ActionButton>
-                ) : n.canManage ? (
+                n.canManage ? (
                   <>
                     <ActionButton intent="edit" onClick={() => openEdit(n)}>
                       Edit

@@ -1,3 +1,4 @@
+import { teacherRoster } from "@/modules/learning/access";
 import { connection } from "next/server";
 import { connectDB, isValidObjectId, toObjectId } from "@/core/db";
 import { createRequestId, forbidden, notFound } from "@/core/errors";
@@ -5,7 +6,7 @@ import { jsonError, jsonOk } from "@/core/http";
 import { buildTeacherScopeFilter, requireCenterScope } from "@/core/auth";
 import { Assessment, Mark } from "@/modules/assessments/models";
 import { AttendanceEntry, AttendanceSession } from "@/modules/attendance/models";
-import { ClassModel, Enrollment, Subject } from "@/modules/learning/models";
+import { ClassModel, Subject } from "@/modules/learning/models";
 import {
   computeAttendanceRate,
   computePercentage,
@@ -50,8 +51,7 @@ export async function GET(request: Request) {
     }).lean();
     if (!profile) throw notFound();
 
-    if (ctx.activeRole === "teacher" && String(profile.createdBy) !== ctx.userId &&
-        !await Enrollment.exists({ ...buildTeacherScopeFilter(ctx), studentId: profile._id, status: "active" })) throw notFound();
+    if (ctx.activeRole === "teacher" && !(await teacherRoster(ctx)).some(id => id.equals(profile._id))) throw notFound();
     const studentUser = await User.findById(profile.userId).select("displayName login").lean();
 
     const markFilter: Record<string, unknown> = {

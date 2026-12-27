@@ -2,18 +2,17 @@ import { connection } from "next/server";
 import { z } from "zod";
 import { requireCenterScope } from "@/core/auth";
 import { toObjectId } from "@/core/db";
-import { forbidden } from "@/core/errors";
+import { forbidden, notFound } from "@/core/errors";
 import { jsonError, jsonOk, parseJsonBody } from "@/core/http";
 import { Enrollment } from "@/modules/learning/models";
 import { Announcement, studentNoticeFilter } from "@/modules/notices/models";
 
 const seenInput = z.object({
-  section: z.literal("announcements"),
-  ids: z.array(z.string().regex(/^[a-f0-9]{24}$/)).min(1).max(200),
+  id: z.string().regex(/^[a-f0-9]{24}$/),
 });
 
-async function studentScope() {
-  const ctx = await requireCenterScope();
+async function studentScope(renew = true) {
+  const ctx = await requireCenterScope(renew);
   if (ctx.activeRole !== "student" || !ctx.studentProfileId) throw forbidden();
   const scope = { organizationId: ctx.organizationObjectId, centerId: ctx.centerObjectId };
   const studentId = toObjectId(ctx.studentProfileId);
@@ -28,7 +27,7 @@ async function studentScope() {
 export async function GET() {
   await connection();
   try {
-    const s = await studentScope();
+    const s = await studentScope(false);
     const announcements = await Announcement.distinct("_id", {
       ...s.announcements, readByUserIds: { $ne: s.userId },
     });
@@ -40,13 +39,14 @@ export async function GET() {
 
 export async function POST(request: Request) {
   try {
-    const { ids } = await parseJsonBody(request, seenInput);
+    const { id } = await parseJsonBody(request, seenInput);
     const { announcements, userId } = await studentScope();
-    await Announcement.updateMany(
-      { ...announcements, _id: { $in: ids.map(toObjectId) } },
+    const result = await Announcement.updateOne(
+      { ...announcements, _id: toObjectId(id) },
       { $addToSet: { readByUserIds: userId } },
       { timestamps: false }
     );
+    if (!result.matchedCount) throw notFound();
     return jsonOk({ updated: true });
   } catch (error) {
     return jsonError(error);

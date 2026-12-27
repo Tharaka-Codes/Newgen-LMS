@@ -164,3 +164,14 @@
 .illustration-blend {
   mix-blend-mode: multiply;
 }
+
+/* Metallic study awards */
+.study-cup {
+  --shine: #fffce3;
+  --base: #24364b;
+  --plate: #ffc958;
+}
+.study-cup[data-metal="bronze"] { --metal: #e68a47; --shade: #91422a; }
+.study-cup[data-metal="silver"] { --metal: #bdcee9; --shade: #516789; }
+.study-cup[data-metal="gold"] { --metal: #ffcb33; --shade: #b56708; }
+.study-cup[data-metal="emerald"] { --metal: #31d7a2; --shade: #086451; }

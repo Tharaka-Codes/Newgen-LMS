@@ -52,6 +52,7 @@ export async function POST(
       userId: { $in: await CenterAssignment.distinct("userId", {
         organizationId: ctx.organizationObjectId, centerId: ctx.centerObjectId, role: "student", status: "active",
       }) },
+      grade: cls.grade,
       _id: { $in: requestedIds.map(toObjectId) },
       organizationId: ctx.organizationObjectId,
       status: "active",
@@ -60,7 +61,7 @@ export async function POST(
       .lean();
 
     if (validStudents.length !== requestedIds.length) {
-      throw notFound("One or more selected students were not found.");
+      throw notFound("Choose students in this center and grade.");
     }
 
     const existing = await Enrollment.find({

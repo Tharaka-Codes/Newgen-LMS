@@ -1,3 +1,4 @@
+import { groupSubjects } from "@/modules/learning/access";
 import { academicWrite } from "@/core/academic";
 import { z } from "zod";
 import { connectDB, isValidObjectId, toObjectId } from "@/core/db";
@@ -15,6 +16,7 @@ const updatePersonSchema = z.object({
   email: z.string().trim().email("Enter a valid email").optional().or(z.literal("")),
   phone: z.string().trim().max(30).optional().or(z.literal("")),
   role: z.enum(["branch_admin", "teacher", "staff"]),
+  subjectIds: z.array(objectIdSchema).optional(),
   centerIds: z.array(objectIdSchema).min(1, "Select at least one center"),
 });
 
@@ -25,7 +27,7 @@ export async function PATCH(
   const requestId = createRequestId();
   try {
     const ctx = await requireCenterScope();
-    if (ctx.activeRole !== "owner") {
+    if (!["owner","branch_admin"].includes(ctx.activeRole)) {
       throw forbidden("Only administrators can edit people.");
     }
     const { id } = await context.params;
@@ -45,6 +47,20 @@ export async function PATCH(
         throw forbidden("Only an owner can update an owner record.");
       }
 
+      const byCenter = input.role === "teacher" ? await groupSubjects(ctx, input.centerIds, input.subjectIds ?? []) : null;
+      if (ctx.activeRole === "branch_admin") {
+        if (membership.organizationRole !== "teacher" || !byCenter || input.centerIds.length !== 1 ||
+            input.centerIds[0] !== String(ctx.centerObjectId)) throw forbidden();
+        const change = await CenterAssignment.updateOne({
+          organizationId: ctx.organizationObjectId, centerId: ctx.centerObjectId,
+          membershipId: membership._id, role: "teacher", status: "active",
+        }, { $set: { subjectIds: byCenter.get(String(ctx.centerObjectId)) } });
+        if (!change.matchedCount) throw notFound();
+        await recordAudit({ actorUserId: ctx.userObjectId, actorRole: ctx.activeRole,
+          organizationId: ctx.organizationObjectId, centerId: ctx.centerObjectId,
+          action: "teacher.subjects", resourceType: "user", resourceId: id, outcome: "success", requestId });
+        return jsonOk({ updated: true }, 200, requestId);
+      }
       const validCenters = await Center.find({
         _id: { $in: input.centerIds.map(toObjectId) },
         organizationId: ctx.organizationObjectId,
@@ -104,6 +120,7 @@ export async function PATCH(
               membershipId: membership._id,
               userId: targetUserId,
               role: input.role,
+              subjectIds: byCenter?.get(String(c._id)) ?? [],
               status: "active",
             },
           },

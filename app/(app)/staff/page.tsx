@@ -32,7 +32,7 @@ interface PersonRow {
   phone: string;
   status: string;
   roles: string[];
-  centers: Array<{ centerId: string; centerName: string; role: string }>;
+  centers: Array<{ centerId: string; centerName: string; role: string; subjectIds: string[] }>;
 }
 
 export default function StaffPage() {
@@ -48,19 +48,18 @@ export default function StaffPage() {
     queryFn: async () => {
       const res = await fetch("/api/v1/auth/me");
       const json = await res.json();
-      return json.data as { userId: string; activeRole: string };
+      return json.data as { userId: string; activeRole: string; centerId: string };
     },
   });
 
-  const canManage =
-    meQuery.isSuccess && meQuery.data.activeRole === "owner";
-
+  const branch = meQuery.data?.activeRole === "branch_admin";
+  const canManage = branch || meQuery.data?.activeRole === "owner";
   const peopleQuery = useQuery({
     queryKey: ["people"],
     queryFn: async () => {
       const res = await fetch("/api/v1/people");
       const json = await res.json();
-      return (json.data?.people ?? []) as PersonRow[];
+      return json.data as {people: PersonRow[]; subjects: {id: string; name: string; centerId: string}[]};
     },
   });
 
@@ -75,7 +74,7 @@ export default function StaffPage() {
 
   const form = useForm<PersonValues>({
     resolver: zodResolver(personCreateSchema),
-    defaultValues: { displayName: "", login: "", email: "", phone: "", role: "teacher", centerIds: [] },
+    defaultValues: { displayName: "", login: "", email: "", phone: "", role: "teacher", subjectIds: [], centerIds: branch && meQuery.data ? [meQuery.data.centerId] : [] },
   });
   const fields = useWatch({ control: form.control });
 
@@ -84,7 +83,7 @@ export default function StaffPage() {
   function openCreate() {
     setEditing(null);
     setIssuedCode(null);
-    form.reset({ displayName: "", login: "", email: "", phone: "", role: "teacher", centerIds: [] });
+    form.reset({ displayName: "", login: "", email: "", phone: "", role: "teacher", subjectIds: [], centerIds: branch && meQuery.data ? [meQuery.data.centerId] : [] });
     setOpen(true);
   }
 
@@ -97,6 +96,7 @@ export default function StaffPage() {
       login: p.login,
       email: p.email || "",
       phone: p.phone || "",
+      subjectIds: Array.from(new Set(p.centers.flatMap(c => c.subjectIds))),
       role: primaryRole as PersonValues["role"],
       centerIds: Array.from(new Set(p.centers.map((c) => c.centerId))),
     });
@@ -111,6 +111,13 @@ export default function StaffPage() {
   }
 
   async function onSubmit(values: PersonValues) {
+    values.subjectIds = (peopleQuery.data?.subjects ?? []).filter(s => values.role === "teacher" &&
+      values.centerIds.includes(s.centerId) && values.subjectIds?.includes(s.id)).map(s => s.id);
+    if (values.role === "teacher" && values.centerIds.some(id => !peopleQuery.data?.subjects.some(s =>
+        id === s.centerId && values.subjectIds?.includes(s.id)))) {
+      toast.error("Choose a subject for each center.");
+      return;
+    }
     if (editing) {
       const res = await fetch(`/api/v1/people/${editing.id}`, {
         method: "PATCH",
@@ -121,6 +128,7 @@ export default function StaffPage() {
           phone: values.phone,
           role: values.role,
           centerIds: values.centerIds,
+          subjectIds: values.subjectIds,
         }),
       });
       const json = await res.json();
@@ -172,7 +180,7 @@ export default function StaffPage() {
     }
   }
 
-  const list = useListFilters(peopleQuery.data, "people", s => s.displayName + " " + s.login + " " + s.email + " " + s.phone, {
+  const list = useListFilters(peopleQuery.data?.people, "people", s => s.displayName + " " + s.login + " " + s.email + " " + s.phone, {
     roles: s => s.roles, centers: s => s.centers.map(c => c.centerName),
   });
 
@@ -184,7 +192,7 @@ export default function StaffPage() {
         action={
           canManage ? (
             <ActionButton intent="primary" onClick={openCreate}>
-              Add person
+              {branch ? "Add teacher" : "Add person"}
             </ActionButton>
           ) : undefined
         }
@@ -192,10 +200,10 @@ export default function StaffPage() {
       {list.controls}
 
       {peopleQuery.isLoading && <LoadingState />}
-      {peopleQuery.data && peopleQuery.data.length === 0 && (
+      {peopleQuery.data?.people && peopleQuery.data?.people.length === 0 && (
         <EmptyState title="No staff or teachers yet" />
       )}
-      {peopleQuery.data && list.items.length > 0 && (
+      {peopleQuery.data?.people && list.items.length > 0 && (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {list.items.map((p) => {
             const isOwnerRow = p.roles.includes("owner");
@@ -211,12 +219,12 @@ export default function StaffPage() {
                   </StatusText>
                 }
                 actions={
-                  canManage && !isOwnerRow ? (
+                  canManage && !isOwnerRow && (!branch || p.roles.includes("teacher")) ? (
                     <>
                       <ActionButton intent="edit" onClick={() => openEdit(p)}>
                         Edit
                       </ActionButton>
-                      {!isSelf && (
+                      {!branch && !isSelf && (
                         <ActionButton intent="destructive" onClick={() => setDeleting(p)}>
                           Delete
                         </ActionButton>
@@ -233,7 +241,7 @@ export default function StaffPage() {
       <FormSheet
         open={canManage && open}
         onOpenChange={setOpen}
-        title={issuedCode ? "Setup code" : editing ? "Edit person" : "Add person"}
+        title={issuedCode ? "Setup code" : branch ? (editing ? "Assign subjects" : "Add teacher") : editing ? "Edit person" : "Add person"}
         footer={
           issuedCode ? (
             <ActionButton intent="primary" onClick={() => setOpen(false)}>
@@ -264,6 +272,7 @@ export default function StaffPage() {
           </div>
         ) : (
           <form className="space-y-4" onSubmit={form.handleSubmit(onSubmit)} noValidate>
+            {!(editing && branch) && <>
             <TextField
               id="person-name"
               label="Full name"
@@ -293,6 +302,8 @@ export default function StaffPage() {
               error={form.formState.errors.phone?.message}
               {...form.register("phone")}
             />
+            </>}
+            {!branch && <>
             <FieldWrapper id="person-role" label="Role">
               <Select
                 value={fields.role}
@@ -334,6 +345,21 @@ export default function StaffPage() {
                 })}
               </div>
             </FieldWrapper>
+            </>}
+            {fields.role === "teacher" && selectedCenters.map(centerId => {
+              const options = (peopleQuery.data?.subjects ?? []).filter(s => s.centerId === centerId);
+              return <fieldset className="space-y-2" key={centerId}>
+                <legend className="font-semibold">Subjects · {centersQuery.data?.find(c => c.id === centerId)?.name}</legend>
+                {!options.length && <p>Add a subject in Subjects first.</p>}
+                <div className="flex flex-wrap gap-2">{options.map(s => {
+                  const chosen = fields.subjectIds ?? [];
+                  const active = chosen.includes(s.id);
+                  return <button key={s.id} type="button" aria-pressed={active}
+                    className="min-h-11 rounded-full border px-4 aria-pressed:bg-primary aria-pressed:text-primary-foreground"
+                    onClick={() => form.setValue("subjectIds", active ? chosen.filter(id => id !== s.id) : [...chosen, s.id])}>{s.name}</button>;
+                })}</div>
+              </fieldset>;
+            })}
           </form>
         )}
       </FormSheet>

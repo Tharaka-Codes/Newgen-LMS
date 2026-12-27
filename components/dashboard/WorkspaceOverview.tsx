@@ -222,12 +222,7 @@ async function DashboardLoader({ calendarOnly }: { calendarOnly: boolean }) {
       centerId: ctx.centerObjectId!,
       teacherOwnerId: ctx.userObjectId,
     };
-    const [subjectCount, classes, allAssessments] = await Promise.all([
-      Subject.countDocuments({
-        organizationId: ctx.organizationObjectId,
-        centerId: ctx.centerObjectId,
-        status: "active",
-      }),
+    const [classes, allAssessments] = await Promise.all([
       ClassModel.find({ ...scope, status: "active" })
         .sort({ createdAt: -1, _id: -1 })
         .lean(),
@@ -265,10 +260,8 @@ async function DashboardLoader({ calendarOnly }: { calendarOnly: boolean }) {
     );
 
     const nextStep =
-      subjectCount === 0
-        ? { label: "Add subject", href: "/subjects", hint: "Step 1: Add your first subject" }
-        : classes.length === 0
-        ? { label: "Add class", href: "/classes", hint: "Step 2: Create a class to start teaching" }
+      classes.length === 0
+        ? { label: "Add class", href: "/classes", hint: "Choose a subject assigned by your center." }
         : null;
 
     const calendarEvents: CalendarEvent[] = [

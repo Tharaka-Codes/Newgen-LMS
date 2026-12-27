@@ -86,6 +86,7 @@ export const scheduleSlotSchema = z
   });
 
 export const classInputSchema = z.object({
+  enrollGrade: z.boolean().optional(),
   subjectId: objectIdSchema,
   title: z.string().trim().min(2, "Enter class name").max(120),
   grade: z.coerce.number().int().min(1, "Choose a grade").max(13),
@@ -96,6 +97,7 @@ export const classInputSchema = z.object({
 });
 
 export const studentInputSchema = z.object({
+  classId: objectIdSchema.optional(),
   displayName: z.string().trim().min(2, "Enter student name").max(120),
   admissionNumber: z.string().trim().min(2, "Enter admission number").max(40),
   grade: z.coerce.number().int().min(1, "Choose a grade").max(13),
@@ -163,6 +165,7 @@ export const releaseInputSchema = z.object({
 });
 
 export const personCreateSchema = z.object({
+  subjectIds: z.array(objectIdSchema).optional(),
   displayName: z.string().trim().min(2, "Enter full name").max(120),
   login: z.string().trim().min(3, "Enter login ID").max(80),
   email: z.string().trim().email("Enter a valid email").optional().or(z.literal("")),
@@ -180,3 +183,18 @@ export const delegationSchema = z.object({
 }).strict().refine(value => value.targetType === "assessment" || !value.marks, {
   message: "Assign marks on a test.", path: ["marks"],
 });
+
+export const studySchema = z.object({
+  course: z.string().trim().min(1, "Enter a course").max(100),
+  day: z.iso.date("Choose a valid date"),
+  minutes: z.number().int().min(1, "Enter at least one minute").max(1440),
+  note: z.string().trim().max(240),
+}).strict();
+
+export const studyGoalSchema = z.object({
+  hours: z.number().int().min(0).max(24),
+  minutes: z.number().int().min(0).max(59),
+}).strict().refine(({ hours, minutes }) => {
+  const total = hours * 60 + minutes;
+  return total >= 1 && total <= 1440;
+}, { message: "Choose between 1 minute and 24 hours.", path: ["minutes"] });

@@ -1,5 +1,8 @@
 import { connection } from "next/server";
-import { connectDB } from "@/core/db";
+import { enforceRateLimit } from "@/core/rate-limit";
+import { ClassModel } from "@/modules/learning/models";
+import { buildTeacherScopeFilter } from "@/core/auth";
+import { connectDB, isValidObjectId, toObjectId } from "@/core/db";
 import { createRequestId, forbidden, notFound } from "@/core/errors";
 import { jsonError, jsonOk } from "@/core/http";
 import { requireCenterScope } from "@/core/auth";
@@ -24,11 +27,21 @@ export async function GET(request: Request) {
     if (!raw) throw notFound("Enter an exact admission number.");
 
     await connectDB();
+    let grade: number | undefined;
+    if (ctx.activeRole === "teacher") {
+      await enforceRateLimit({ bucket: "admission-lookup", identifier: ctx.userId, limit: 30, windowSeconds: 60 });
+      const classId = url.searchParams.get("classId") ?? "";
+      if (!isValidObjectId(classId)) throw notFound();
+      const cls = await ClassModel.findOne({ ...buildTeacherScopeFilter(ctx), _id: toObjectId(classId), status: "active" }).lean();
+      if (!cls) throw notFound();
+      grade = cls.grade;
+    }
     const profile = await StudentProfile.findOne({
       userId: { $in: await CenterAssignment.distinct("userId", {
         organizationId: ctx.organizationObjectId, centerId: ctx.centerObjectId, role: "student", status: "active",
       }) },
       organizationId: ctx.organizationObjectId,
+      ...(grade ? { grade } : {}),
       normalizedAdmissionNumber: normalizeAdmissionNumber(raw),
       status: "active",
     })

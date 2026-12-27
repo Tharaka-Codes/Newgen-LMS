@@ -1,7 +1,8 @@
 "use client";
 
-import { createContext, useContext, useEffect } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { createContext, useContext } from "react";
+import { toast } from "sonner";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ShellUser } from "./WorkspaceShell";
 
 type Updates = { announcements: string[] };
@@ -32,27 +33,32 @@ export function useStudentUpdates(user: ShellUser) {
   return student ? query.data : undefined;
 }
 
-// Acknowledge only rendered records, even on filtered and paginated pages.
-export function useSeenNotices(rows?: readonly { id: string }[]) {
+export function useNoticeRead(id: string, isRead?: boolean) {
   const updates = useContext(UpdatesContext);
   const client = useQueryClient();
-  const visible = new Set(rows?.map(row => row.id));
-  const ids = updates?.announcements.filter(id => visible.has(id)).slice(0, 200);
-  const body = ids?.length ? JSON.stringify({ section: "announcements", ids }) : null;
-  useEffect(() => {
-    if (!body) return;
-    const timer = setTimeout(async () => {
-      try {
-        const response = await fetch(endpoint, {
-          method: "POST", headers: { "content-type": "application/json" }, body,
-        });
-        if (response.ok) await client.invalidateQueries({ queryKey: ["student-updates"] });
-      } catch {
-        // Keep the count until the server confirms it.
-      }
-    }, 350);
-    return () => clearTimeout(timer);
-  }, [body, client]);
+  const unread = isRead === false || !!updates?.announcements.includes(id);
+  const mutation = useMutation({
+    mutationFn: async () => {
+      const response = await fetch(endpoint, {
+        method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ id }),
+      });
+      if (!response.ok) throw new Error();
+    },
+    onSuccess: async () => {
+      await Promise.all([
+        client.invalidateQueries({ queryKey: ["student-updates"] }),
+        client.invalidateQueries({ queryKey: ["announcements"] }),
+      ]);
+    },
+    onError: () => toast.error("Could not mark this notice as read. Try again."),
+  });
+  return {
+    unread,
+    markRead: () => {
+      if (unread && !mutation.isPending) mutation.mutate();
+    },
+  };
 }
 
 export function NoticeBadge({ updates }: { updates?: Updates }) {

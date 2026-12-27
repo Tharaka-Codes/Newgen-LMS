@@ -117,7 +117,7 @@ export default function ClassDetailPage() {
   const availableStudents = React.useMemo(() => {
     const byId = new Map<string, CandidateStudent>();
     for (const s of [...lookupResults, ...(candidatesQuery.data ?? [])]) {
-      if (!enrolledSet.has(s.id) && !byId.has(s.id)) {
+      if (s.grade === query.data?.class.grade && !enrolledSet.has(s.id) && !byId.has(s.id)) {
         byId.set(s.id, s);
       }
     }
@@ -129,7 +129,7 @@ export default function ClassDetailPage() {
           s.displayName.toLowerCase().includes(q) ||
           s.admissionNumber.toLowerCase().includes(q)
       );
-  }, [lookupResults, candidatesQuery.data, enrolledSet, studentSearch]);
+  }, [lookupResults, candidatesQuery.data, enrolledSet, studentSearch, query.data?.class.grade]);
 
   function toggleStudent(id: string) {
     setSelectedIds((prev) =>
@@ -151,7 +151,7 @@ export default function ClassDetailPage() {
     const trimmed = admissionLookup.trim();
     if (!trimmed) return;
     const res = await fetch(
-      `/api/v1/students/lookup?admissionNumber=${encodeURIComponent(trimmed)}`
+      `/api/v1/students/lookup?classId=${query.data?.class.id}&admissionNumber=${encodeURIComponent(trimmed)}`
     );
     const json = await res.json();
     if (!res.ok) {
@@ -194,6 +194,8 @@ export default function ClassDetailPage() {
       setStudentSearch("");
       setAdmissionLookup("");
       setEnrollOpen(false);
+      await qc.invalidateQueries({ queryKey: ["attendance"] });
+      await qc.invalidateQueries({ queryKey: ["students"] });
       await qc.invalidateQueries({ queryKey: ["class-detail", slug] });
       await qc.invalidateQueries({ queryKey: ["classes"] });
     } finally {
@@ -438,7 +440,7 @@ export default function ClassDetailPage() {
           <div className="border-t border-border pt-4">
             <p className="text-base text-muted-foreground mb-2">Need to add a brand-new student?</p>
             <ActionButton intent="neutral" asChild>
-              <Link href="/students">Open Students</Link>
+              <Link href={`/students?classId=${query.data?.class.id}`}>Open Students</Link>
             </ActionButton>
           </div>
         </div>

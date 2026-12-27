@@ -6,19 +6,21 @@ import { toast } from "sonner";
 import { ActionButton } from "@/components/shared/ActionButton";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Switch } from "@/components/ui/switch";
+import { useAnimationPreference, saveAnimationPreference } from "./animationPreference";
 import { AnimationContext } from "./Providers";
 import type { ShellUser } from "./WorkspaceShell";
 
 export function useAnimationControls(user: ShellUser) {
   const animation = useContext(AnimationContext);
-  const [enabled, setEnabled] = useState(user.animationEnabled);
+  const preference = useAnimationPreference();
+  const enabled = preference === "on" || (preference === null && user.animationEnabled);
   const [saving, setSaving] = useState(false);
   const [open, setOpen] = useState(false);
   const [reduced, setReduced] = useState(false);
   const key = "newgen:animation-prompt:" + user.userId;
 
   useEffect(() => {
-    if (!animation) return;
+    if (!animation || preference !== null) return;
     const media = window.matchMedia("(prefers-reduced-motion: reduce)");
     const sync = () => setReduced(media.matches);
     sync();
@@ -34,7 +36,7 @@ export function useAnimationControls(user: ShellUser) {
       clearTimeout(timer);
       media.removeEventListener("change", sync);
     };
-  }, [animation, key, user.loginMarker]);
+  }, [animation, key, user.loginMarker, preference]);
 
   function dismiss() {
     setOpen(false);
@@ -48,8 +50,8 @@ export function useAnimationControls(user: ShellUser) {
   async function choose(next: boolean) {
     if (saving) return;
     dismiss();
-    if (enabled === next) return;
-    setEnabled(next);
+    saveAnimationPreference(next);
+    if (user.animationEnabled === next && preference === null) return;
     setSaving(true);
     try {
       const response = await fetch("/api/v1/profile", {
@@ -58,10 +60,9 @@ export function useAnimationControls(user: ShellUser) {
         body: JSON.stringify({ seasonalAnimation: next }),
       });
       if (!response.ok) throw new Error();
-      toast.success(next ? "Animation on" : "Animation off");
+      toast.success(next ? "Animation on" : "Animation off", { position: "bottom-center", duration: 1500 });
     } catch {
-      setEnabled(enabled);
-      toast.error("Could not save. Try again.");
+      toast.warning("Could not sync the animation setting to your account.");
     } finally {
       setSaving(false);
     }
@@ -77,7 +78,7 @@ export function useAnimationControls(user: ShellUser) {
       </label>
     ),
     prompt: (
-      <Dialog open={open} onOpenChange={value => { if (!value) dismiss(); }}>
+      <Dialog open={open && preference === null} onOpenChange={value => { if (!value) dismiss(); }}>
         <DialogContent showCloseButton={false} className="top-auto bottom-[max(1rem,env(safe-area-inset-bottom))] translate-y-0 gap-3 rounded-3xl p-5 sm:max-w-sm">
           <DialogTitle>Show the New Year animation?</DialogTitle>
           <DialogDescription className="text-base">

@@ -141,9 +141,9 @@ export async function getAvailableCenters(userId: Types.ObjectId): Promise<Autho
   });
 }
 
-export async function getOptionalAuthContext(): Promise<AuthContext | null> {
+export async function getOptionalAuthContext(renew = true): Promise<AuthContext | null> {
   const rawToken = await getRawSessionTokenFromCookies();
-  const loaded = await loadActiveSession(rawToken);
+  const loaded = await loadActiveSession(rawToken, renew);
   if (!loaded) return null;
 
   const { session, user } = loaded;
@@ -231,8 +231,8 @@ export async function getOptionalAuthContext(): Promise<AuthContext | null> {
   };
 }
 
-export async function requireAuth(): Promise<AuthContext> {
-  const ctx = await getOptionalAuthContext();
+export async function requireAuth(renew = true): Promise<AuthContext> {
+  const ctx = await getOptionalAuthContext(renew);
   if (!ctx) throw unauthorized();
   return ctx;
 }
@@ -245,7 +245,7 @@ export async function requireSuperAdmin(): Promise<AuthContext> {
   return ctx;
 }
 
-export async function requireCenterScope(): Promise<
+export async function requireCenterScope(renew = true): Promise<
   AuthContext & {
     organizationId: string;
     organizationObjectId: Types.ObjectId;
@@ -253,7 +253,7 @@ export async function requireCenterScope(): Promise<
     centerObjectId: Types.ObjectId;
   }
 > {
-  const ctx = await requireAuth();
+  const ctx = await requireAuth(renew);
   if (!ctx.organizationId || !ctx.organizationObjectId || !ctx.centerId || !ctx.centerObjectId) {
     throw forbidden("No active center is assigned to your account.");
   }

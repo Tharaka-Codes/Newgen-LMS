@@ -1,3 +1,4 @@
+import { teacherSubjects } from "@/modules/learning/access";
 import { connectDB } from "@/core/db";
 import { createRequestId, forbidden } from "@/core/errors";
 import { jsonError, jsonOk, parseJsonBody } from "@/core/http";
@@ -22,6 +23,7 @@ export async function GET(request: Request) {
       status: "active",
     };
 
+    if (ctx.activeRole === "teacher") filter._id = { $in: await teacherSubjects(ctx) };
     if (search) {
       filter.$or = [
         { name: { $regex: search.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), $options: "i" } },
@@ -43,10 +45,7 @@ export async function GET(request: Request) {
           code: s.code,
           grades: s.grades,
           description: s.description ?? "",
-          canEdit:
-            ["owner", "branch_admin"].includes(ctx.activeRole) ||
-            (ctx.activeRole === "teacher" &&
-              s.ownerTeacherId?.toString() === ctx.userId),
+          canEdit: ["owner", "branch_admin"].includes(ctx.activeRole),
         })),
       },
       200,
@@ -61,7 +60,7 @@ export async function POST(request: Request) {
   const requestId = createRequestId();
   try {
     const ctx = await requireCenterScope();
-    if (!["owner", "branch_admin", "teacher"].includes(ctx.activeRole)) {
+    if (!["owner", "branch_admin"].includes(ctx.activeRole)) {
       throw forbidden("You cannot create subjects.");
     }
 
@@ -80,7 +79,7 @@ export async function POST(request: Request) {
       description: input.description || "",
       status: "active",
       createdBy: ctx.userObjectId,
-      ownerTeacherId: ctx.activeRole === "teacher" ? ctx.userObjectId : null,
+      ownerTeacherId: null,
     });
 
     await recordAudit({

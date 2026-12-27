@@ -6,7 +6,9 @@ import { useListFilters } from "@/components/shared/useListFilters";
 import * as React from "react";
 import Link from "next/link";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useForm } from "react-hook-form";
+import { useSearchParams } from "next/navigation";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { toast } from "sonner";
 import type { z } from "zod";
@@ -37,6 +39,13 @@ export default function StudentsPage() {
     setupCode: string;
   } | null>(null);
 
+  const classParam = useSearchParams().get("classId");
+  const me = useQuery({ queryKey: ["me"], queryFn: async () => (await (await fetch("/api/v1/auth/me")).json()).data as { activeRole: string } });
+  const teacher = me.data?.activeRole === "teacher";
+  const classes = useQuery({
+    queryKey: ["classes"], enabled: teacher,
+    queryFn: async () => (await (await fetch("/api/v1/classes")).json()).data.classes as Array<{id:string; title:string; grade:number}>,
+  });
   const query = useQuery({
     queryKey: ["students"],
     queryFn: async () => {
@@ -59,7 +68,25 @@ export default function StudentsPage() {
     },
   });
 
+  const classId = useWatch({ control: form.control, name: "classId" });
+  function selectClass(id: string) {
+    const cls = classes.data?.find(c => c.id === id);
+    if (cls) {
+      form.setValue("classId", cls.id, { shouldValidate: true });
+      form.setValue("grade", cls.grade);
+    }
+  }
+  function openStudent() {
+    setSetupInfo(null);
+    form.reset();
+    if (teacher) selectClass(classParam ?? (classes.data?.length === 1 ? classes.data[0].id : ""));
+    setOpen(true);
+  }
   async function onSubmit(values: StudentFormValues) {
+    if (teacher && !values.classId) {
+      form.setError("classId", { message: "Choose a class." });
+      return;
+    }
     const res = await fetch("/api/v1/students", {
       method: "POST",
       headers: { "content-type": "application/json" },
@@ -71,8 +98,11 @@ export default function StudentsPage() {
       return;
     }
     setSetupInfo({ login: json.data.login, setupCode: json.data.setupCode });
-    toast.success("Student added");
+    toast.success(teacher ? "Student added and enrolled" : "Student added");
+    await qc.invalidateQueries({ queryKey: ["classes"] });
+    await qc.invalidateQueries({ queryKey: ["class-detail"] });
     form.reset();
+    await qc.invalidateQueries({ queryKey: ["attendance"] });
     await qc.invalidateQueries({ queryKey: ["students"] });
   }
 
@@ -87,10 +117,7 @@ export default function StudentsPage() {
         action={
           <ActionButton
             intent="primary"
-            onClick={() => {
-              setSetupInfo(null);
-              setOpen(true);
-            }}
+            onClick={openStudent}
           >
             Add student
           </ActionButton>
@@ -106,7 +133,7 @@ export default function StudentsPage() {
           title="No students yet"
           description="Add a student to enroll them into your classes."
           action={
-            <ActionButton intent="primary" onClick={() => setOpen(true)}>
+            <ActionButton intent="primary" onClick={openStudent}>
               Add student
             </ActionButton>
           }
@@ -176,6 +203,16 @@ export default function StudentsPage() {
           </div>
         ) : (
           <form className="space-y-4" onSubmit={form.handleSubmit(onSubmit)} noValidate>
+            {teacher && <div className="space-y-2">
+              <label htmlFor="student-class" className="font-semibold">Enroll in class *</label>
+              <Select value={classId ?? ""} onValueChange={selectClass}>
+                <SelectTrigger id="student-class" className="w-full"><SelectValue placeholder="Choose a class" /></SelectTrigger>
+                <SelectContent>{classes.data?.map(c => <SelectItem key={c.id} value={c.id}>{c.title} · Grade {c.grade}</SelectItem>)}</SelectContent>
+              </Select>
+              {classes.data?.length === 0 ? <Link className="text-primary" href="/classes">Create a class first</Link> :
+                <p className="text-sm">Already registered? Use Enroll students in your class.</p>}
+              {form.formState.errors.classId && <p role="alert" className="text-destructive">Choose a class.</p>}
+            </div>}
             <TextField
               id="student-name"
               label="Full name"
@@ -191,7 +228,7 @@ export default function StudentsPage() {
               {...form.register("admissionNumber")}
             />
             <TextField
-              id="student-grade"
+              id="student-grade" readOnly={teacher}
               type="number"
               label="Grade"
               min={1}

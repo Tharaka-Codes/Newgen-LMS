@@ -1,3 +1,4 @@
+import { checkTeacherSubject } from "@/modules/learning/access";
 import { connectDB, isValidObjectId, toObjectId } from "@/core/db";
 import { createRequestId, forbidden, notFound, validationError } from "@/core/errors";
 import { assertTrustedOrigin } from "@/core/csrf";
@@ -144,6 +145,7 @@ export async function PATCH(
 
     const input = await parseJsonBody(request, classInputSchema);
 
+    await checkTeacherSubject(ctx, input.subjectId);
     const subject = await Subject.findOne({
       _id: toObjectId(input.subjectId), organizationId: ctx.organizationObjectId,
       centerId: ctx.centerObjectId, status: "active",
@@ -152,6 +154,10 @@ export async function PATCH(
     if (!subject.grades.includes(input.grade)) {
       const message = `${subject.name} is not available for Grade ${input.grade}.`;
       throw validationError({ grade: message }, message);
+    }
+
+    if (input.grade !== cls.grade && await Enrollment.exists({ classId: cls._id, status: "active" })) {
+      throw validationError({ grade: "Remove enrolled students before changing grade." });
     }
 
     // Never allow teachers to reassign teacherOwnerId or reparent to another center

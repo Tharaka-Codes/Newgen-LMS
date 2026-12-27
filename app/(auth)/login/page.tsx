@@ -3,7 +3,7 @@
 import * as React from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { toast } from "sonner";
@@ -14,6 +14,15 @@ import { ActionButton } from "@/components/shared/ActionButton";
 import { TextField } from "@/components/shared/TextField";
 
 type LoginFormValues = z.infer<typeof loginInputSchema>;
+
+function TimeoutNotice() {
+  const params = useSearchParams();
+  return params.get("reason") === "timeout" ? (
+    <p role="alert" className="rounded-2xl border bg-primary-soft p-4 font-medium">
+      Your session timed out. Please sign in again.
+    </p>
+  ) : null;
+}
 
 export default function LoginPage() {
   const router = useRouter();
@@ -41,7 +50,7 @@ export default function LoginPage() {
         return;
       }
       toast.success("Signed in");
-      router.push(json?.data?.redirectTo || "/dashboard");
+      router.replace(json?.data?.redirectTo || "/dashboard");
       router.refresh();
     } catch {
       const msg = "Could not connect. Please try again.";
@@ -92,6 +101,7 @@ export default function LoginPage() {
           </div>
 
           <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4" noValidate>
+            <React.Suspense fallback={null}><TimeoutNotice /></React.Suspense>
             {serverError && (
               <div
                 role="alert"

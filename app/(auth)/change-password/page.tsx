@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { useSessionTimeout } from "@/components/layout/useSessionTimeout";
 import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -13,6 +14,7 @@ import { TextField } from "@/components/shared/TextField";
 type ChangePasswordValues = z.infer<typeof changePasswordInputSchema>;
 
 export default function ChangePasswordPage() {
+  useSessionTimeout();
   const router = useRouter();
   const [serverError, setServerError] = React.useState<string | null>(null);
 

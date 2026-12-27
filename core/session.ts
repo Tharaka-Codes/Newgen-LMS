@@ -90,7 +90,7 @@ export async function getRawSessionTokenFromCookies(): Promise<string | null> {
   return store.get(SESSION_COOKIE_NAME)?.value ?? null;
 }
 
-export async function loadActiveSession(rawToken: string | null) {
+export async function loadActiveSession(rawToken: string | null, renew = true) {
   if (!rawToken || rawToken.length < 20) return null;
   await connectDB();
   const tokenDigest = digestToken(rawToken);
@@ -111,7 +111,7 @@ export async function loadActiveSession(rawToken: string | null) {
   }
 
   // Sliding idle expiry update (throttle writes to > 60s)
-  if (now.getTime() - session.lastSeenAt.getTime() > 60_000) {
+  if (renew && now.getTime() - session.lastSeenAt.getTime() > 60_000) {
     const env = getEnv();
     const nextIdle = new Date(now.getTime() + env.SESSION_IDLE_MINUTES * 60_000);
     await Session.updateOne(

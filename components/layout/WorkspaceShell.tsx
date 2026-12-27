@@ -39,6 +39,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 
+import { useSessionTimeout } from "./useSessionTimeout";
 import { useAnimationControls } from "./useAnimationControls";
 
 export interface ShellUser {
@@ -94,7 +95,6 @@ function getNavItems(role: ActiveRole): NavItem[] {
       { label: "Tests", href: "/exams", icon: ClipboardList, mobilePrimary: true },
       { label: "Attendance", href: "/attendance", icon: CheckSquare },
       { label: "Marks", href: "/evaluate-marks", icon: FileSpreadsheet },
-      { label: "Subjects", href: "/subjects", icon: BookOpen },
       { label: "Students", href: "/students", icon: GraduationCap },
       { label: "Calendar", href: "/calendar", icon: CalendarDays },
       { label: "Notices", href: "/announcements", icon: Bell },
@@ -118,6 +118,7 @@ function getNavItems(role: ActiveRole): NavItem[] {
     { label: "Classes", href: "/classes", icon: LayoutGrid, mobilePrimary: true },
     { label: "Marks", href: "/marks", icon: BarChart3, mobilePrimary: true },
     { label: "Calendar", href: "/calendar", icon: CalendarDays },
+    { label: "Self studies", href: "/self-studies", icon: BookOpen },
     { label: "Progress", href: "/analysis", icon: ClipboardList },
     { label: "Notices", href: "/announcements", icon: Bell },
     { label: "Profile", href: "/profile", icon: User },
@@ -141,6 +142,7 @@ export function WorkspaceShell({
   const [confirmSignOutOpen, setConfirmSignOutOpen] = React.useState(false);
   const [signingOut, setSigningOut] = React.useState(false);
 
+  useSessionTimeout(user.loginMarker, signingOut);
   const navItems = React.useMemo(() => getNavItems(user.activeRole), [user.activeRole]);
   const allowedPage = navItems.some(item => pathname === item.href || pathname.startsWith(item.href + "/"))
     || (pathname === "/analysis" && ["teacher", "owner", "branch_admin"].includes(user.activeRole))
@@ -188,15 +190,14 @@ export function WorkspaceShell({
     setSigningOut(true);
     toast.info("Signing you out...");
     try {
-      await fetch("/api/v1/auth/logout", { method: "POST" });
+      const response = await fetch("/api/v1/auth/logout", { method: "POST" });
+      if (!response.ok) throw new Error("Sign out failed");
       queryClient.clear();
       setConfirmSignOutOpen(false);
       setMoreOpen(false);
-      router.push("/login");
-      router.refresh();
+      window.location.replace("/login");
     } catch {
       toast.error("Could not sign out. Try again.");
-    } finally {
       setSigningOut(false);
     }
   }
@@ -357,9 +358,16 @@ export function WorkspaceShell({
           type="button"
           onClick={() => setMoreOpen(true)}
           className="flex min-h-12 min-w-16 flex-col items-center justify-center gap-0.5 rounded-2xl px-3 py-1 text-sm font-medium text-muted-foreground"
-          aria-label="More navigation options"
+          aria-label={updates?.announcements.length
+            ? `More navigation options, ${updates.announcements.length} unread ${updates.announcements.length === 1 ? "notice" : "notices"}`
+            : "More navigation options"}
         >
-          <Menu className="size-6" aria-hidden="true" />
+          <span className="relative">
+            <Menu className="size-6" aria-hidden="true" />
+            <span className="absolute -top-2 left-4 flex pointer-events-none">
+              <NoticeBadge updates={updates} />
+            </span>
+          </span>
           <span>More</span>
         </button>
       </nav>

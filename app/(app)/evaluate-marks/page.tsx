@@ -5,7 +5,8 @@ import { useListFilters } from "@/components/shared/useListFilters";
 import { Checkbox } from "@/components/ui/checkbox";
 import { ConfirmAction } from "@/components/shared/FormSheet";
 import * as React from "react";
-import { useSearchParams } from "next/navigation";
+import Link from "next/link";
+import { useSearchParams, useRouter } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { ActionButton } from "@/components/shared/ActionButton";
@@ -29,12 +30,13 @@ interface MarkRow {
 }
 
 export default function EvaluateMarksPage() {
-  const sp = useSearchParams();
-  const qc = useQueryClient();
+  const selected = useSearchParams().get("assessmentId") || "";
+  return <MarksEditor key={selected} selectedAssessmentId={selected} />;
+}
 
-  const [selectedAssessmentId, setSelectedAssessmentId] = React.useState(
-    sp.get("assessmentId") || ""
-  );
+function MarksEditor({ selectedAssessmentId }: { selectedAssessmentId: string }) {
+  const qc = useQueryClient();
+  const router = useRouter();
   const [draftEdits, setDraftEdits] = React.useState<Record<string, Partial<MarkRow>>>({});
   const [createNotice, setCreateNotice] = React.useState(false);
   const [confirming, setConfirming] = React.useState(false);
@@ -57,8 +59,7 @@ export default function EvaluateMarksPage() {
 
   const assessmentId = selectedAssessmentId || listQuery.data?.[0]?.id || "";
   const setAssessmentId = (id: string) => {
-    setSelectedAssessmentId(id);
-    setDraftEdits({});
+    router.replace("/evaluate-marks?assessmentId=" + encodeURIComponent(id));
   };
 
   const detailQuery = useQuery({
@@ -67,7 +68,7 @@ export default function EvaluateMarksPage() {
     refetchOnWindowFocus: false,
     refetchInterval: query => {
       const test = query.state.data?.assessment;
-      return test?.canMarkLater ? 15000 : false;
+      return test && test.state !== "published" && (test.canMarkLater || (!test.attendanceReady && !test.canTakeAttendance)) ? 15000 : false;
     },
     queryFn: async () => {
       const res = await fetch(`/api/v1/assessments/${encodeURIComponent(assessmentId)}`);
@@ -82,6 +83,8 @@ export default function EvaluateMarksPage() {
           state: string;
           sessionId: string | null;
           canEdit: boolean;
+          attendanceReady: boolean;
+          canTakeAttendance: boolean;
           canMarkLater: boolean;
           canPublish: boolean;
           canExport: boolean;
@@ -224,7 +227,14 @@ export default function EvaluateMarksPage() {
         />
       )}
 
-      {rows.length > 0 && (
+      {test && test.state !== "published" && !test.attendanceReady && (
+        <div className="space-y-3 rounded-2xl border p-4">
+          <p>Finish test attendance before entering marks.</p>
+          {test.canTakeAttendance ? <ActionButton asChild><Link href={`/attendance?assessmentId=${test.id}`}>Take attendance</Link></ActionButton>
+            : <p>Ask your teacher to finish attendance.</p>}
+        </div>
+      )}
+      {rows.length > 0 && (test?.attendanceReady || test?.state === "published") && (
         <>
           <div className="space-y-3">
             {list.controls}
@@ -237,6 +247,8 @@ export default function EvaluateMarksPage() {
                   <p className="text-[1.125rem] font-semibold text-foreground">{r.displayName}</p>
                   <p className="text-sm text-muted-foreground">#{r.admissionNumber}</p>
                 </div>
+                {r.resultState === "absent" || r.resultState === "excused" ?
+                  <span className="capitalize text-muted-foreground">{r.resultState}</span> :
                 <fieldset disabled={!editable || saving || publishing} className="flex flex-wrap items-center gap-2">
                   <input
                     type="number"
@@ -244,7 +256,7 @@ export default function EvaluateMarksPage() {
                     min={0}
                     max={maxMarks}
                     placeholder={`0–${maxMarks}`}
-                    disabled={r.resultState === "absent" || r.resultState === "excused"}
+                    aria-label={`Marks for ${r.displayName}`}
                     value={r.score ?? ""}
                     onChange={(e) => {
                       const val = e.target.value;
@@ -256,39 +268,7 @@ export default function EvaluateMarksPage() {
                     className="h-12 w-28 rounded-2xl border border-input bg-background px-3 text-[1.125rem] font-semibold"
                   />
                   <span className="text-base text-muted-foreground">/ {maxMarks}</span>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      updateRow(r.studentId, {
-                        resultState: r.resultState === "absent" ? "unmarked" : "absent",
-                        score: null,
-                      })
-                    }
-                    className={`min-h-11 rounded-full border px-4 text-base font-semibold ${
-                      r.resultState === "absent"
-                        ? "border-transparent bg-destructive text-destructive-foreground"
-                        : "border-border bg-card text-foreground"
-                    }`}
-                  >
-                    Absent
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      updateRow(r.studentId, {
-                        resultState: r.resultState === "excused" ? "unmarked" : "excused",
-                        score: null,
-                      })
-                    }
-                    className={`min-h-11 rounded-full border px-4 text-base font-semibold ${
-                      r.resultState === "excused"
-                        ? "border-transparent bg-edit text-edit-foreground"
-                        : "border-border bg-card text-foreground"
-                    }`}
-                  >
-                    Excused
-                  </button>
-                </fieldset>
+                </fieldset>}
               </div>
             ))}
           </div>
